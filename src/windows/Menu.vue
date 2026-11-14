@@ -6,6 +6,7 @@ import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import { useTimer } from "../composables/useTimer";
+import { setSetting, settings } from "../settings";
 import { easing, reducedMotion } from "../motion";
 import { PRESETS } from "../presets";
 
@@ -23,12 +24,15 @@ interface Item {
 
 /** Transparent space around the menu for its shadow (CSS px). */
 const MARGIN = 12;
-/** Open: fade + slide 4 px away from the origin. */
-const OPEN_MS = 120;
-const CLOSE_MS = 80;
-const SLIDE = 4;
+/** Open: fade + grow from 95% + slide 6 px away from the origin. */
+const OPEN_MS = 180;
+/** Close: fade + shrink to 97%, back toward the origin. */
+const CLOSE_MS = 120;
+const SLIDE = 6;
+const OPEN_SCALE = 0.95;
+const CLOSE_SCALE = 0.97;
 
-const { snapshot, toggle, setPreset } = useTimer();
+const { snapshot, toggle, setPreset, reset } = useTimer();
 /** The widget's housing width (logical px). */
 const widgetWidth = ref(220);
 const isOpen = ref(false);
@@ -52,6 +56,27 @@ const startItem = computed<Item>(() => ({
         : "Start",
   disabled: !["idle", "focusing", "paused"].includes(state.value),
   run: toggle,
+}));
+
+// SPEC-GAP: the compact widget has no keys, so its Reset key moves here (only
+// while compact). Disabled where the key would be: Idle, and during a break.
+const resetItem = computed<Item>(() => ({
+  id: "reset-timer",
+  label: "Reset",
+  disabled: ["idle", "break", "rested"].includes(state.value),
+  run: reset,
+}));
+
+/** Compact: the widget shows only the clock face, without its key row. */
+const compactItem = computed<Item>(() => ({
+  id: "compact",
+  label: "Compact",
+  checked: settings.compactClock,
+  run: async () => {
+    const compact = !settings.compactClock;
+    await setSetting("compactClock", compact);
+    await invoke("set_widget_compact", { compact });
+  },
 }));
 
 const presetItems = computed<Item[]>(() =>
@@ -89,9 +114,10 @@ const otherItems: Item[][] = [
 
 /** Groups of items, separated by lines. The size items share one row. */
 const groups = computed(() => [
-  { items: [startItem.value] },
+  { items: settings.compactClock ? [startItem.value, resetItem.value] : [startItem.value] },
   { items: presetItems.value },
   { items: sizeItems.value, row: "Size" },
+  { items: [compactItem.value] },
   ...otherItems.map((items) => ({ items })),
 ]);
 
@@ -101,26 +127,39 @@ const indexOf = (item: Item) => items.value.indexOf(item);
 
 // --- Open and close --------------------------------------------------------------
 
-function slideFrom(opening: Opening) {
-  if (reducedMotion.value) return "none";
-  return {
+/** The edge the menu grows out of: the one toward where it was opened. */
+const ORIGIN: Record<Opening, string> = {
+  up: "bottom",
+  down: "top",
+  left: "right",
+  right: "left",
+};
+
+/** The menu at `scale`, pulled `SLIDE` px back toward its origin. */
+function towardOrigin(opening: Opening, scale: number) {
+  if (reducedMotion.value) return "none"; // fade only
+  const slide = {
     up: `translateY(${SLIDE}px)`,
     down: `translateY(-${SLIDE}px)`,
     left: `translateX(${SLIDE}px)`,
     right: `translateX(-${SLIDE}px)`,
   }[opening];
+  return `${slide} scale(${scale})`;
 }
 
 let animation: Animation | undefined;
+let lastOpening: Opening = "down";
 
 function onOpen(opening: Opening, width: number) {
   animation?.cancel();
+  lastOpening = opening;
   widgetWidth.value = width;
   active.value = -1;
   isOpen.value = true;
+  menuEl.value!.style.transformOrigin = ORIGIN[opening];
   animation = menuEl.value!.animate(
     [
-      { opacity: 0, transform: slideFrom(opening) },
+      { opacity: 0, transform: towardOrigin(opening, OPEN_SCALE) },
       { opacity: 1, transform: "none" },
     ],
     { duration: OPEN_MS, easing: easing.settle },
@@ -131,11 +170,13 @@ async function close() {
   if (!isOpen.value) return;
   isOpen.value = false;
   animation?.cancel();
-  animation = menuEl.value!.animate([{ opacity: 1 }, { opacity: 0 }], {
-    duration: CLOSE_MS,
-    easing: easing.exit,
-    fill: "forwards",
-  });
+  animation = menuEl.value!.animate(
+    [
+      { opacity: 1, transform: "none" },
+      { opacity: 0, transform: towardOrigin(lastOpening, CLOSE_SCALE) },
+    ],
+    { duration: CLOSE_MS, easing: easing.exit, fill: "forwards" },
+  );
   const closing = animation;
   try {
     await closing.finished;
@@ -143,7 +184,11 @@ async function close() {
     return; // reopened before the close finished
   }
   await invoke("hide_menu");
-  closing.cancel(); // clear the faded-out state for the next open
+  // Drop the animation; the menu stays invisible (opacity 0 while closed, see
+  // the template), so the frame Windows shows when the window is next shown,
+  // before the open animation starts, is empty rather than a flash of the
+  // whole menu.
+  closing.cancel();
 }
 
 function activate(item: Item | undefined) {
@@ -217,6 +262,9 @@ onMounted(async () => {
     await getCurrentWindow().onFocusChanged(({ payload: focused }) => {
       if (!focused) close();
     }),
+    // A mouse press outside the menu (Rust watches for it): the menu may never
+    // have had focus to lose.
+    await listen("menu://close", () => close()),
   );
 });
 
@@ -229,7 +277,13 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="root" :style="{ padding: `${MARGIN}px` }">
-    <div ref="menuEl" class="menu plastic raised" role="menu" @mouseleave="active = -1">
+    <div
+      ref="menuEl"
+      class="menu plastic raised"
+      role="menu"
+      :style="{ opacity: isOpen ? 1 : 0 }"
+      @mouseleave="active = -1"
+    >
       <template v-for="(group, g) in groups" :key="g">
         <div v-if="g > 0" class="separator" role="separator"></div>
 

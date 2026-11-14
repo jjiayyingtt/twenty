@@ -9,6 +9,9 @@
 //   cards      inside the well, 4 in from its edge, 4 apart, radius 10
 //   keys       208 x 38 at (6, 92), bottom radius 14 (concentric)
 // The window adds 24 units of shadow padding on every side (268 x 184 at M).
+// Compact (from the menu): no key row, so the housing is 220 x 92 (the well
+// plus 6 all round) and the window 268 x 140. Click the face to start/pause;
+// everything else is in the right-click menu.
 // Everything is in `--u`, derived from the window width, so it all scales
 // together. Not px: WebView2 enlarges px by the Windows text-size setting,
 // which would push the housing past the window's edges.
@@ -24,6 +27,7 @@ import { usePresetWind } from "../composables/usePresetWind";
 import { useTimer, type Preset } from "../composables/useTimer";
 import { flip, presetLabel, wiggle } from "../motion";
 import { PRESETS, presetById } from "../presets";
+import { settings } from "../settings";
 
 const { snapshot, toggle, setPreset, reset } = useTimer();
 
@@ -228,6 +232,7 @@ const labelVisible = computed(
   <!-- Ctrl+scroll anywhere on the widget resizes it. -->
   <div
     class="root"
+    :class="{ compact: settings.compactClock }"
     @wheel="drag.onWheel"
     @pointerenter="hovered = true"
     @pointerleave="hovered = false"
@@ -268,7 +273,7 @@ const labelVisible = computed(
         </Transition>
       </div>
 
-      <div class="keyrow">
+      <div v-if="!settings.compactClock" class="keyrow">
         <Key :label="startKey.label" :disabled="startDisabled" @press="toggle">
           <svg v-if="startKey.icon === 'play'" viewBox="0 0 24 24">
             <path d="M8.5 6v12l9.5-6z" />
@@ -317,6 +322,8 @@ const labelVisible = computed(
 .root {
   /* One housing unit: the housing is 220 of them wide (82.09vw = 220/268). */
   --u: calc(82.09vw / 220);
+  /* The housing's height in units: 136, or 92 when compact. */
+  --h: 136;
   position: relative;
   display: flex;
   width: 100%;
@@ -325,10 +332,14 @@ const labelVisible = computed(
   justify-content: center;
 }
 
+.root.compact {
+  --h: 92;
+}
+
 .housing {
   position: relative;
   width: calc(var(--u) * 220);
-  height: calc(var(--u) * 136);
+  height: calc(var(--u) * var(--h));
   border-radius: calc(var(--u) * 20);
   touch-action: none;
   /* Drop: settle back over 200 ms. */
@@ -418,9 +429,9 @@ const labelVisible = computed(
 }
 
 /* Resize handles. The housing sits at (24, 24) in the window and is
-   220 x 136; edge bands are 12 units thick, centred on its edge (6 on the
-   plastic margin, which no part covers, and 6 outside), and corners are
-   18-unit squares. */
+   220 x h (136, or 92 compact); edge bands are 12 units thick, centred on its
+   edge (6 on the plastic margin, which no part covers, and 6 outside), and
+   corners are 18-unit squares. */
 .handle {
   position: absolute;
   z-index: 1;
@@ -440,14 +451,14 @@ const labelVisible = computed(
 }
 
 .s {
-  top: calc(var(--u) * 154);
+  top: calc(var(--u) * (var(--h) + 18));
 }
 
 .e,
 .w {
   top: calc(var(--u) * 33);
   width: calc(var(--u) * 12);
-  height: calc(var(--u) * 118);
+  height: calc(var(--u) * (var(--h) - 18));
   cursor: ew-resize;
 }
 
@@ -474,7 +485,7 @@ const labelVisible = computed(
 
 .sw,
 .se {
-  top: calc(var(--u) * 151);
+  top: calc(var(--u) * (var(--h) + 15));
 }
 
 .nw,
@@ -501,7 +512,7 @@ const labelVisible = computed(
    padding. Text itself gets no effects. */
 .preset-label {
   position: absolute;
-  top: calc(50% + var(--u) * 70);
+  top: calc(50% + var(--u) * (var(--h) / 2 + 2));
   left: 50%;
   transform: translateX(-50%);
   padding: calc(var(--u) * 2) calc(var(--u) * 8);

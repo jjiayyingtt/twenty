@@ -91,6 +91,7 @@ pub fn run() {
             timer::get_snapshot,
             windows::popup_exited,
             windows::set_widget_size,
+            windows::set_widget_compact,
             windows::scale_widget,
             windows::grip_resize,
             windows::drag_widget,

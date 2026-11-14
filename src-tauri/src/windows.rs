@@ -7,6 +7,7 @@
 //! crosses between monitors with different scale factors.
 
 use std::ffi::c_void;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Mutex;
 use std::time::Duration;
 
@@ -23,6 +24,8 @@ const PANEL: &str = "panel";
 
 /// Sent to the menu webview just before it is shown.
 const EVENT_MENU_OPEN: &str = "menu://open";
+/// Sent to the menu webview on a mouse press outside it: close.
+const EVENT_MENU_CLOSE: &str = "menu://close";
 /// Sent to the widget after an S / M / L change, for its content crossfade.
 const EVENT_WIDGET_RESIZED: &str = "widget://resized";
 
@@ -48,6 +51,10 @@ unsafe extern "system" {
     fn GetWindowLongPtrW(hwnd: *mut c_void, index: i32) -> isize;
     fn SetWindowLongPtrW(hwnd: *mut c_void, index: i32, value: isize) -> isize;
     fn ShowWindow(hwnd: *mut c_void, cmd: i32) -> i32;
+    fn IsWindowVisible(hwnd: *mut c_void) -> i32;
+    fn GetWindowRect(hwnd: *mut c_void, rect: *mut WinRect) -> i32;
+    fn GetCursorPos(point: *mut WinPoint) -> i32;
+    fn GetAsyncKeyState(key: i32) -> i16;
     fn SetWindowPos(
         hwnd: *mut c_void,
         insert_after: *mut c_void,
@@ -57,6 +64,22 @@ unsafe extern "system" {
         cy: i32,
         flags: u32,
     ) -> i32;
+}
+
+#[repr(C)]
+#[derive(Default)]
+struct WinRect {
+    left: i32,
+    top: i32,
+    right: i32,
+    bottom: i32,
+}
+
+#[repr(C)]
+#[derive(Default)]
+struct WinPoint {
+    x: i32,
+    y: i32,
 }
 
 /// UI state that lives outside the timer.
@@ -491,23 +514,45 @@ impl WidgetSize {
 /// The window at size M (logical px): a 220 x 136 housing plus 24 px of
 /// shadow padding on every side, as in tauri.conf.json.
 const WINDOW_M: (f64, f64) = (268.0, 184.0);
+/// Compact (no key row): a 220 x 92 housing, the same padding.
+const WINDOW_COMPACT_M: (f64, f64) = (268.0, 140.0);
+
+/// Whether the widget is compact (the clock face only). Set at launch from
+/// the store and by `set_widget_compact`.
+static COMPACT: AtomicBool = AtomicBool::new(false);
+const KEY_COMPACT: &str = "compactClock";
+
+/// The window at size M for the current layout.
+fn window_m() -> (f64, f64) {
+    window_m_for(COMPACT.load(Ordering::Relaxed))
+}
+
+fn window_m_for(compact: bool) -> (f64, f64) {
+    if compact {
+        WINDOW_COMPACT_M
+    } else {
+        WINDOW_M
+    }
+}
 
 /// Window size (physical) for a housing width: the housing plus its shadow
 /// padding, which scales with it. The aspect ratio is locked.
 fn window_size(width: f64, scale: f64) -> (i32, i32) {
+    let m = window_m();
     (
-        (width * WINDOW_M.0 / 220.0 * scale).round() as i32,
-        (width * WINDOW_M.1 / 220.0 * scale).round() as i32,
+        (width * m.0 / 220.0 * scale).round() as i32,
+        (width * m.1 / 220.0 * scale).round() as i32,
     )
 }
 
 /// Housing width for a window dragged out to `w` x `h` (physical), keeping
 /// the aspect ratio: the drag is projected onto the window's diagonal.
 fn width_for_window(w: i32, h: i32, scale: f64) -> f64 {
-    let aspect = WINDOW_M.0 / WINDOW_M.1;
+    let m = window_m();
+    let aspect = m.0 / m.1;
     let along = (w as f64 * aspect + h as f64) / (aspect * aspect + 1.0);
     let window_w = along * aspect / scale;
-    (window_w * 220.0 / WINDOW_M.0).clamp(MIN_WIDTH, MAX_WIDTH)
+    (window_w * 220.0 / m.0).clamp(MIN_WIDTH, MAX_WIDTH)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -606,11 +651,17 @@ pub fn restore_widget(app: &AppHandle) {
     let Some(window) = widget(app) else {
         return;
     };
-    let saved: Option<SavedWidget> = app
-        .store(STORE_FILE)
-        .ok()
+    let store = app.store(STORE_FILE).ok();
+    let saved: Option<SavedWidget> = store
+        .as_ref()
         .and_then(|store| store.get(STORE_KEY))
         .and_then(|value| serde_json::from_value(value).ok());
+    let compact = store
+        .as_ref()
+        .and_then(|store| store.get(KEY_COMPACT))
+        .and_then(|value| value.as_bool())
+        .unwrap_or(false);
+    COMPACT.store(compact, Ordering::Relaxed);
     let width = saved.map_or(DEFAULT_WIDTH, |s| s.width.clamp(MIN_WIDTH, MAX_WIDTH));
     *app.state::<UiState>().widget_width.lock().unwrap() = width;
 
@@ -782,8 +833,8 @@ fn resize_from(grip: Grip, cursor: (i32, i32), scale: f64) -> (Rect, f64) {
         _ => 0,
     };
     let width = match (sx, sy) {
-        (0, _) => h as f64 / scale * 220.0 / WINDOW_M.1,
-        (_, 0) => w as f64 / scale * 220.0 / WINDOW_M.0,
+        (0, _) => h as f64 / scale * 220.0 / window_m().1,
+        (_, 0) => w as f64 / scale * 220.0 / window_m().0,
         _ => width_for_window(w, h, scale),
     }
     .clamp(MIN_WIDTH, MAX_WIDTH);
@@ -852,6 +903,18 @@ fn resize_in_place(app: &AppHandle, width: f64) {
 #[tauri::command]
 pub fn set_widget_size(app: AppHandle, size: WidgetSize) {
     resize_in_place(&app, size.width());
+    let _ = app.emit_to(WIDGET, EVENT_WIDGET_RESIZED, ());
+    persist(&app);
+}
+
+/// Compact (clock face only, no key row) on or off, from the menu: the window
+/// changes height around its centre, at once. The widget webview follows the
+/// `compactClock` setting itself, which the menu saves.
+// SPEC-GAP: the spec has no compact widget; added at the user's request.
+#[tauri::command]
+pub fn set_widget_compact(app: AppHandle, compact: bool) {
+    COMPACT.store(compact, Ordering::Relaxed);
+    resize_in_place(&app, widget_width(&app));
     let _ = app.emit_to(WIDGET, EVENT_WIDGET_RESIZED, ());
     persist(&app);
 }
@@ -1037,9 +1100,71 @@ pub fn show_menu(app: &AppHandle, anchor: Anchor) {
         if let Ok(hwnd) = window.hwnd() {
             unsafe {
                 ShowWindow(hwnd.0 as *mut c_void, SW_SHOW);
+                // To the top of the always-on-top windows, above the widget.
+                // Showing alone doesn't change the z-order, and focus (which
+                // would) is often refused.
+                SetWindowPos(
+                    hwnd.0 as *mut c_void,
+                    HWND_TOPMOST as *mut c_void,
+                    0,
+                    0,
+                    0,
+                    0,
+                    SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
+                );
             }
+            watch_outside_clicks(&handle, hwnd.0 as isize, margin);
         }
         let _ = window.set_focus();
+    });
+}
+
+/// Bumped on every open, so only the latest open's watcher runs.
+static MENU_WATCH: AtomicU64 = AtomicU64::new(0);
+const MENU_WATCH_POLL: Duration = Duration::from_millis(15);
+
+/// Closes the menu on a mouse press (any button) outside it, while it is open.
+/// Closing on blur isn't enough: Windows often won't give the menu focus
+/// (the widget never takes it, so the app isn't in the foreground), and a
+/// menu that never had focus never loses it. "Outside" is outside the visible
+/// menu: the window's transparent shadow margin (`margin`, physical px) counts
+/// as outside.
+fn watch_outside_clicks(app: &AppHandle, hwnd: isize, margin: i32) {
+    let generation = MENU_WATCH.fetch_add(1, Ordering::SeqCst) + 1;
+    let app = app.clone();
+    std::thread::spawn(move || {
+        const BUTTONS: [i32; 3] = [0x01, 0x02, 0x04]; // left, right, middle
+        let down = || BUTTONS.map(|b| unsafe { GetAsyncKeyState(b) } < 0);
+        // Buttons already down (the right-click that opened it) don't count.
+        let mut before = down();
+        loop {
+            std::thread::sleep(MENU_WATCH_POLL);
+            let hwnd = hwnd as *mut c_void;
+            if MENU_WATCH.load(Ordering::SeqCst) != generation
+                || unsafe { IsWindowVisible(hwnd) } == 0
+            {
+                return;
+            }
+            let now = down();
+            let pressed = now.iter().zip(before).any(|(&n, b)| n && !b);
+            before = now;
+            if !pressed {
+                continue;
+            }
+            let (mut rect, mut point) = (WinRect::default(), WinPoint::default());
+            let inside = unsafe {
+                GetWindowRect(hwnd, &mut rect) != 0
+                    && GetCursorPos(&mut point) != 0
+                    && point.x >= rect.left + margin
+                    && point.x < rect.right - margin
+                    && point.y >= rect.top + margin
+                    && point.y < rect.bottom - margin
+            };
+            if !inside {
+                let _ = app.emit_to(MENU, EVENT_MENU_CLOSE, ());
+                return;
+            }
+        }
     });
 }
 
@@ -1268,6 +1393,14 @@ mod tests {
         assert_eq!(window_size(300.0, 1.0), (365, 251));
         // Same logical size on a 150% monitor.
         assert_eq!(window_size(220.0, 1.5), (402, 276));
+    }
+
+    #[test]
+    fn compact_drops_the_key_row() {
+        // Same width; 44 shorter (the 38-tall key row and the 6 above it).
+        let (full, compact) = (window_m_for(false), window_m_for(true));
+        assert_eq!(full.0, compact.0);
+        assert_eq!(full.1 - compact.1, 44.0);
     }
 
     #[test]
