@@ -18,3 +18,36 @@ body {
   font-family: "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
   color: var(--digit);
 }
+
+/* Anything clickable shows the hand cursor (Tailwind's base resets buttons
+   to the arrow); disabled things keep the arrow. */
+button,
+[role="button"],
+[role="menuitem"],
+[role="menuitemradio"],
+[role="option"],
+[role="radio"],
+[role="switch"],
+input[type="range"] {
+  cursor: pointer;
+}
+
+button:disabled,
+[aria-disabled="true"] {
+  cursor: default;
+}
+
+/* Every control eases between states (hover, highlight, chosen, disabled)
+   instead of snapping. Components that animate more (keys, switches) set
+   their own transitions, which win. */
+button,
+[role="menuitem"],
+[role="menuitemradio"],
+[role="option"],
+[role="radio"] {
+  transition:
+    background-color var(--dur-small) linear,
+    color var(--dur-small) linear,
+    box-shadow var(--dur-small) linear,
+    outline-color var(--dur-small) linear;
+}

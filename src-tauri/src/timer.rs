@@ -12,7 +12,7 @@ use tauri::{AppHandle, Emitter, Manager};
 
 use tauri_plugin_store::StoreExt;
 
-use crate::{stats, tray, windows};
+use crate::{tray, windows};
 
 const TICK_INTERVAL: Duration = Duration::from_millis(250);
 /// The default snooze; the Settings tab can choose another.
@@ -80,14 +80,6 @@ pub enum State {
     Snoozed,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum LogKind {
-    Completed,
-    Skipped,
-    Snoozed,
-}
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Chime {
@@ -102,7 +94,6 @@ pub enum Effect {
     ShowPopup,
     HidePopup,
     Chime(Chime),
-    Log(LogKind),
 }
 
 /// What every window renders from. Payload of both timer events and of
@@ -280,7 +271,7 @@ impl Timer {
             return vec![];
         }
         self.go_idle();
-        vec![Effect::Log(LogKind::Skipped), Effect::HidePopup]
+        vec![Effect::HidePopup]
     }
 
     /// Break → Snoozed.
@@ -290,7 +281,7 @@ impl Timer {
         }
         self.state = State::Snoozed;
         self.ends_at = Some(now + self.snooze_len());
-        vec![Effect::Log(LogKind::Snoozed), Effect::HidePopup]
+        vec![Effect::HidePopup]
     }
 
     /// Presets only change while Idle or Paused. Changing while Paused resets
@@ -327,10 +318,7 @@ impl Timer {
             State::Break => {
                 self.state = State::Rested;
                 self.ends_at = Some(now + RESTED_HOLD);
-                vec![
-                    Effect::Log(LogKind::Completed),
-                    Effect::Chime(Chime::BreakEnd),
-                ]
+                vec![Effect::Chime(Chime::BreakEnd)]
             }
             State::Rested => {
                 self.go_idle();
@@ -425,9 +413,6 @@ fn apply(app: &AppHandle, op: impl FnOnce(&mut Timer, Instant) -> Vec<Effect>) -
             Effect::ShowPopup => windows::show_popup(app),
             Effect::HidePopup => windows::hide_popup(app),
             Effect::Chime(chime) => play_chime(app, chime),
-            // The preset can't change during a break or snooze, so the current
-            // one is the preset of the block the break followed.
-            Effect::Log(kind) => stats::record(app, kind, next.preset),
         }
     }
     next
@@ -713,13 +698,7 @@ mod tests {
 
         let effects = advance(&mut timer, &mut now, TICK_INTERVAL);
         assert_eq!(timer.state, State::Rested);
-        assert_eq!(
-            effects,
-            vec![
-                Effect::Log(LogKind::Completed),
-                Effect::Chime(Chime::BreakEnd)
-            ]
-        );
+        assert_eq!(effects, vec![Effect::Chime(Chime::BreakEnd)]);
     }
 
     #[test]
@@ -748,10 +727,7 @@ mod tests {
 
         let effects = timer.skip_break(now);
         assert_eq!(timer.state, State::Idle);
-        assert_eq!(
-            effects,
-            vec![Effect::Log(LogKind::Skipped), Effect::HidePopup]
-        );
+        assert_eq!(effects, vec![Effect::HidePopup]);
     }
 
     #[test]
@@ -780,10 +756,7 @@ mod tests {
         let effects = timer.snooze_break(now);
         assert_eq!(timer.state, State::Snoozed);
         assert_eq!(timer.ends_at, Some(now + secs(5 * 60)));
-        assert_eq!(
-            effects,
-            vec![Effect::Log(LogKind::Snoozed), Effect::HidePopup]
-        );
+        assert_eq!(effects, vec![Effect::HidePopup]);
         // The 5:00 countdown is what the widget shows.
         assert_eq!(timer.snapshot(now).remaining_secs, 5 * 60);
     }

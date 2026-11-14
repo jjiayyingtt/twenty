@@ -1,4 +1,3 @@
-mod stats;
 mod timer;
 mod tray;
 mod windows;
@@ -56,7 +55,6 @@ pub fn run() {
         .manage(windows::UiState::default())
         .manage(tray::TrayState::default())
         .setup(|app| {
-            stats::on_launch(app.handle());
             // Always launches Idle (Timer::new); only the preset is restored.
             timer::restore_preset(app.handle());
             timer::spawn(app.handle().clone());
@@ -111,7 +109,6 @@ pub fn run() {
             windows::open_panel,
             windows::hide_panel,
             windows::quit,
-            stats::get_stats,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

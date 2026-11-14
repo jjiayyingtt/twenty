@@ -1382,12 +1382,12 @@ fn tip_rect(
 // Control panel
 // ---------------------------------------------------------------------------
 
-/// Sent to the panel webview just before it is shown, with the tab to show.
+/// Sent to the panel webview just before it is shown.
 const EVENT_PANEL_OPEN: &str = "panel://open";
 
-/// The menu's Stats and Settings items: open the panel on that tab.
+/// The menu's Settings item: open the settings panel.
 #[tauri::command]
-pub fn open_panel(app: AppHandle, tab: String) {
+pub fn open_panel(app: AppHandle) {
     let handle = app.clone();
     let _ = app.run_on_main_thread(move || {
         let Some(window) = handle.get_webview_window(PANEL) else {
@@ -1412,7 +1412,7 @@ pub fn open_panel(app: AppHandle, tab: String) {
                 }
             }
         }
-        let _ = window.emit_to(PANEL, EVENT_PANEL_OPEN, tab);
+        let _ = window.emit_to(PANEL, EVENT_PANEL_OPEN, ());
         let _ = window.unminimize();
         let _ = window.show();
         let _ = window.set_focus();

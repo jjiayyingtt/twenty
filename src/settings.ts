@@ -4,14 +4,13 @@
 //
 // Not here: the preset (owned by the timer, which saves it), the widget's
 // position and size (Rust), and launch on startup (the autostart plugin).
+//
+// Old keys no longer used (goalHours, from the removed stats) are ignored.
 import { load, type Store } from "@tauri-apps/plugin-store";
 import { reactive } from "vue";
 
 export const CHIMES = ["bell", "glass", "wood", "soft"] as const;
 export type Chime = (typeof CHIMES)[number];
-
-export const GOAL_HOURS = [2, 4, 6] as const;
-export type GoalHours = (typeof GOAL_HOURS)[number];
 
 /** What a click outside the break popup does. */
 // "block": the click is caught and does nothing, so the screen behind the
@@ -30,8 +29,6 @@ export interface Settings {
   volume: number;
   muted: boolean;
   flipClack: boolean;
-  /** Daily protected-time goal. */
-  goalHours: GoalHours;
   /** How long Snooze puts a break off for. */
   snoozeMinutes: SnoozeMinutes;
   /** In-app reduced motion (on top of the Windows setting). */
@@ -51,7 +48,6 @@ export const DEFAULTS: Settings = {
   volume: 0.7, // SPEC-GAP: the spec gives no default volume.
   muted: false,
   flipClack: false,
-  goalHours: 4,
   snoozeMinutes: 5,
   reducedMotion: false,
   // Off by default: the spec's popup doesn't dim the screen.
@@ -70,7 +66,6 @@ const valid: { [K in keyof Settings]: (v: unknown) => boolean } = {
   volume: (v) => typeof v === "number" && v >= 0 && v <= 1,
   muted: (v) => typeof v === "boolean",
   flipClack: (v) => typeof v === "boolean",
-  goalHours: (v) => GOAL_HOURS.includes(v as GoalHours),
   snoozeMinutes: (v) => SNOOZE_MINUTES.includes(v as SnoozeMinutes),
   reducedMotion: (v) => typeof v === "boolean",
   dimScreen: (v) => typeof v === "boolean",

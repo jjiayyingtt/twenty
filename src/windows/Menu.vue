@@ -104,9 +104,7 @@ const sizeItems = computed<Item[]>(() =>
 
 const otherItems: Item[][] = [
   [
-    // The control panel, on that tab.
-    { id: "stats", label: "Stats", run: () => invoke("open_panel", { tab: "stats" }) },
-    { id: "settings", label: "Settings", run: () => invoke("open_panel", { tab: "settings" }) },
+    { id: "settings", label: "Settings", run: () => invoke("open_panel") },
   ],
   [{ id: "reset", label: "Reset position", run: () => invoke("reset_widget_position") }],
   [{ id: "quit", label: "Quit", run: () => invoke("quit") }],

@@ -23,6 +23,7 @@
   --icon-hover: #ffffff;
   --icon-dim: #5d5e65;
   --item-hover: rgba(255, 255, 255, 0.06); /* flat list highlight */
+  --divider: rgba(255, 255, 255, 0.045); /* a line a little lighter than the plastic */
 
   /* --- Material ------------------------------------------------------------
      Fine sandblasted grain: SVG fractal noise, desaturated, at ~7% (dark).
@@ -109,6 +110,7 @@
     --icon-hover: #141312; /* on cream, "brighter" means more contrast */
     --icon-dim: #a9a296;
     --item-hover: rgba(90, 70, 45, 0.08);
+    --divider: rgba(255, 255, 255, 0.45);
 
     --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23g)' opacity='0.04'/%3E%3C/svg%3E");
     --sheen-top: rgba(255, 255, 255, 0.35);
