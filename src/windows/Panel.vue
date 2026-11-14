@@ -429,8 +429,8 @@ onBeforeUnmount(() => {
 }
 
 .keyrow {
-  --row-r-top: 9px;
-  --row-r-bottom: 9px;
+  --row-r-top: 8px;
+  --row-r-bottom: 8px;
   --icon-size: 12px;
 }
 
@@ -596,7 +596,7 @@ onBeforeUnmount(() => {
   width: calc(100% + 12px);
   margin: 2px -6px 0;
   padding: 4px 6px;
-  border-radius: 6px;
+  border-radius: 7px;
   color: var(--text);
   text-align: left;
 }

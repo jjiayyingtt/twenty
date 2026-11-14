@@ -192,7 +192,7 @@ onBeforeUnmount(() => {
   gap: 6px;
   height: 28px;
   padding: 0 8px 0 10px;
-  border-radius: 6px;
+  border-radius: 7px;
   color: var(--text);
 }
 

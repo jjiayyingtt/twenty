@@ -73,7 +73,7 @@ watch(() => props.value, () => nextTick(measure));
   left: 0;
   height: 26px;
   margin-top: -13px;
-  border-radius: 13px;
+  border-radius: 7px;
   background-color: var(--key);
   box-shadow:
     inset 0 1px 0 var(--bevel-hi),
@@ -96,7 +96,7 @@ watch(() => props.value, () => nextTick(measure));
   min-width: 34px;
   height: 26px;
   padding: 0 8px;
-  border-radius: 13px;
+  border-radius: 7px;
   color: var(--text-muted);
   font-variant-numeric: tabular-nums;
 }

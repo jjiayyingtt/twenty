@@ -116,7 +116,7 @@ dd {
 kbd {
   display: inline-block;
   padding: 1px 6px;
-  border-radius: 4px;
+  border-radius: 6px;
   background: var(--item-hover);
   box-shadow: inset 0 0 0 1px var(--divider);
   color: var(--text);

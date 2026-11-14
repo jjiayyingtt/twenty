@@ -499,7 +499,8 @@ onBeforeUnmount(() => {
   justify-content: center;
   width: 26px;
   height: 36px;
-  border-radius: 9px;
+  /* A floating surface: the menu's and dropdown lists' 10 px. */
+  border-radius: 10px;
   background-color: var(--key);
   background-image: linear-gradient(to bottom, var(--dome-top), var(--dome-bottom));
   box-shadow:
@@ -677,11 +678,11 @@ h1 {
 }
 
 /* Back / Skip: flat, but the same height and corner radius as the Next key
-   beside it (its channel's 9 px). */
+   beside it (its channel's 8 px). */
 .text-button {
   height: 36px;
   padding: 0 14px;
-  border-radius: 9px;
+  border-radius: 8px;
   color: var(--text-muted);
 }
 
@@ -693,8 +694,8 @@ h1 {
 /* Next / Done: one of the app's keys in its own channel, as the settings
    panel's Reset position. */
 .primary {
-  --row-r-top: 9px;
-  --row-r-bottom: 9px;
+  --row-r-top: 8px;
+  --row-r-bottom: 8px;
   width: 96px;
   height: 36px;
 }
