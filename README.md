@@ -197,5 +197,4 @@ src-tauri/src/         Rust (Tauri 2)
 src-tauri/branding/    the icon and installer artwork, and how it's rendered
 ```
 
-The timer runs in Rust; the windows are views that follow its events. The
-design and behaviour are described in `20-20-20 Eye-Care Timer — Build Spec.md`.
+The timer runs in Rust; the windows are views that follow its events.
