@@ -49,37 +49,42 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
         <div class="well recessed">
           <FlipCard class="card" :value="card" />
         </div>
-        <p>{{ rested ? "Eyes rested" : "Look at something ~6 m (20 ft) away" }}</p>
         <!-- SPEC-GAP: on "Eyes rested" the keys stay (they're part of the
              device) but are disabled. -->
-        <div class="keyrow">
+        <div class="keyrow stack">
           <Key label="Skip" show-label :disabled="rested" @press="skipBreak">
             <svg viewBox="0 0 24 24">
               <path d="M6.5 6.5l8 5.5-8 5.5zM17.5 6.5v11" />
             </svg>
           </Key>
-          <Key label="Snooze 5 min" show-label :disabled="rested" @press="snoozeBreak">
+          <Key label="Snooze" show-label :disabled="rested" @press="snoozeBreak">
             <svg viewBox="0 0 24 24">
               <path d="M18 14.6A7 7 0 0 1 9.4 6a7 7 0 1 0 8.6 8.6z" />
             </svg>
           </Key>
         </div>
+        <p>{{ rested ? "Eyes rested" : "Let your eye rest" }}</p>
       </div>
     </Transition>
   </div>
 </template>
 
 <style scoped>
-/* SPEC-GAP: "about 420 x 300" is taken as the housing size; the 468 x 348
-   window adds 24 px on each side for the shadow and the 8 px rise.
+/* A compact housing with nothing empty in it: the clock in its well on the
+   left, Skip and Snooze stacked on the right, and the message along the
+   bottom. The 293 x 186 window adds 24 px on each side for the shadow and the
+   8 px rise.
 
-   Geometry in housing units (`--u`; the housing is 420 x 300): corner radius
-   26, padding 10, a 150 x 128 display well, and a 64-tall key row whose
-   bottom corners are concentric with the housing (26 - 10 = 16). Units come
-   from the window width rather than px: WebView2 enlarges px by the Windows
-   text-size setting, which would push a px-sized housing past the window. */
+   The card is about 1.3x the widget's at size M (same radii): housing corner
+   radius 20 with 6 between parts, a 135 x 102 well (radius 14 = 20 - 6,
+   concentric with the housing's corner) holding a 127 x 94 card (radius 10).
+   Beside it, a 92 x 102 stack of two keys, its top-right corner concentric
+   too; the message in an 18-tall row underneath. In housing units (`--u`; the
+   housing is 245 x 138), from the window width rather than px: WebView2
+   enlarges px by the Windows text-size setting, which would push a px-sized
+   housing past the window. */
 .root {
-  --u: calc(89.74vw / 420);
+  --u: calc(83.618vw / 245); /* 245 / 293 */
   display: flex;
   width: 100%;
   height: 100%;
@@ -88,42 +93,57 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
 }
 
 .popup {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  width: calc(var(--u) * 420);
-  height: calc(var(--u) * 300);
-  padding: calc(var(--u) * 10);
-  border-radius: calc(var(--u) * 26);
+  display: grid;
+  grid-template-columns: calc(var(--u) * 135) calc(var(--u) * 92);
+  grid-template-rows: calc(var(--u) * 102) calc(var(--u) * 18);
+  gap: calc(var(--u) * 6);
+  width: calc(var(--u) * 245);
+  height: calc(var(--u) * 138);
+  padding: calc(var(--u) * 6);
+  border-radius: calc(var(--u) * 20);
   color: var(--text);
 }
 
 .well {
-  width: calc(var(--u) * 150);
-  height: calc(var(--u) * 128);
-  padding: calc(var(--u) * 5);
-  border-radius: calc(var(--u) * 16);
+  padding: calc(var(--u) * 4);
+  border-radius: calc(var(--u) * 14);
 }
 
 .card {
-  --card-radius: calc(var(--u) * 11);
+  --card-radius: calc(var(--u) * 10);
   width: 100%;
   height: 100%;
 }
 
-p {
-  flex: 1;
-  display: flex;
-  align-items: center;
-  font-size: calc(var(--u) * 15);
+/* Two keys stacked: the column's top-right corner shares the housing's. Icon
+   and label sit side by side so the keys stay short. */
+.keyrow.stack {
+  --row-r-top: calc(var(--u) * 6);
+  --row-r-bottom: calc(var(--u) * 6);
+  --r-corner: calc(var(--u) * 14);
+  --icon-size: calc(var(--u) * 12);
+  grid-auto-flow: row;
+  grid-auto-rows: 1fr;
+  border-radius: var(--row-r-top) var(--r-corner) var(--row-r-bottom) var(--row-r-bottom);
 }
 
-.keyrow {
-  --row-r-top: calc(var(--u) * 6);
-  --row-r-bottom: calc(var(--u) * 16);
-  --icon-size: calc(var(--u) * 16);
-  width: 100%;
-  height: calc(var(--u) * 64);
+.keyrow.stack > .key {
+  flex-direction: row;
+  gap: calc(var(--u) * 5);
+}
+
+.keyrow.stack > .key:first-child {
+  border-top-right-radius: calc(var(--r-corner) - var(--c));
+}
+
+/* The message, along the bottom under everything, a little muted. */
+p {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-muted);
+  font-size: calc(var(--u) * 12);
 }
 
 /* Enter: fade + scale 0.96 -> 1 + rise 8 px. */

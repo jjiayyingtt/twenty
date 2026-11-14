@@ -61,6 +61,7 @@ pub fn run() {
             timer::restore_preset(app.handle());
             timer::spawn(app.handle().clone());
             enable_autostart_once(app.handle());
+            windows::init_overlay(app.handle());
             windows::hide_from_alt_tab(app.handle());
             windows::restore_widget(app.handle());
             tray::create(app.handle())?;

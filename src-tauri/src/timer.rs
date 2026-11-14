@@ -15,7 +15,12 @@ use tauri_plugin_store::StoreExt;
 use crate::{stats, tray, windows};
 
 const TICK_INTERVAL: Duration = Duration::from_millis(250);
+/// The default snooze; the Settings tab can choose another.
 const SNOOZE: Duration = Duration::from_secs(5 * 60);
+/// The snooze lengths the Settings tab offers, in minutes.
+// SPEC-GAP: the spec has a fixed 5-minute snooze; the user asked for a choice.
+// These four are offered, 5 still the default.
+pub const SNOOZE_MINUTES: [u64; 4] = [2, 5, 10, 15];
 const RESTED_HOLD: Duration = Duration::from_millis(1200);
 /// A gap between two internal ticks longer than this is treated as sleep.
 const SLEEP_GAP: Duration = Duration::from_secs(120);
@@ -127,6 +132,11 @@ pub struct Timer {
     /// Debug builds only (`TWENTY_DEV_FAST=1`): focus blocks and snoozes last
     /// 5 s so the break popup can be tested without waiting 20 minutes.
     dev_fast: bool,
+    /// Debug builds only (`TWENTY_DEV_BREAK_SECS=600`): breaks last this long,
+    /// so the popup stays up while it is being worked on.
+    dev_break: Option<Duration>,
+    /// Snooze length.
+    snooze: Duration,
 }
 
 impl Default for Timer {
@@ -145,7 +155,13 @@ impl Timer {
             paused_remaining: Duration::ZERO,
             last_tick: None,
             dev_fast: false,
+            dev_break: None,
+            snooze: SNOOZE,
         }
+    }
+
+    fn break_len(&self) -> Duration {
+        self.dev_break.unwrap_or_else(|| self.preset.break_len())
     }
 
     fn focus_len(&self) -> Duration {
@@ -160,8 +176,13 @@ impl Timer {
         if self.dev_fast {
             Duration::from_secs(5)
         } else {
-            SNOOZE
+            self.snooze
         }
+    }
+
+    /// How long the next snooze lasts (the Settings tab's snooze length).
+    pub fn set_snooze(&mut self, length: Duration) {
+        self.snooze = length;
     }
 
     pub fn snapshot(&self, now: Instant) -> Snapshot {
@@ -169,7 +190,7 @@ impl Timer {
         let total = match self.state {
             State::Idle | State::Focusing | State::Paused => self.focus_len(),
             State::Snoozed => self.snooze_len(),
-            State::Break => self.preset.break_len(),
+            State::Break => self.break_len(),
             State::Rested => Duration::ZERO,
         };
         Snapshot {
@@ -300,7 +321,7 @@ impl Timer {
         match self.state {
             State::Focusing | State::Snoozed => {
                 self.state = State::Break;
-                self.ends_at = Some(now + self.preset.break_len());
+                self.ends_at = Some(now + self.break_len());
                 vec![Effect::ShowPopup, Effect::Chime(Chime::BreakStart)]
             }
             State::Break => {
@@ -361,6 +382,10 @@ impl Default for TimerState {
         #[cfg(debug_assertions)]
         {
             timer.dev_fast = std::env::var_os("TWENTY_DEV_FAST").is_some();
+            timer.dev_break = std::env::var("TWENTY_DEV_BREAK_SECS")
+                .ok()
+                .and_then(|s| s.parse().ok())
+                .map(Duration::from_secs);
         }
         let emitted = timer.snapshot(Instant::now());
         Self(Mutex::new(Controller { timer, emitted }))
@@ -474,13 +499,29 @@ pub fn skip_break(app: AppHandle) -> Snapshot {
 
 #[tauri::command]
 pub fn snooze_break(app: AppHandle) -> Snapshot {
-    apply(&app, Timer::snooze_break)
+    // Read at the moment of snoozing, so a change in Settings applies at once.
+    let length = Duration::from_secs(snooze_minutes(&app) * 60);
+    apply(&app, |timer, now| {
+        timer.set_snooze(length);
+        timer.snooze_break(now)
+    })
 }
 
 /// Where the chosen preset is kept between launches (the Settings tab's
 /// preset; the knob, menu and Settings all change the same one).
 const SETTINGS_FILE: &str = "settings.json";
 const KEY_PRESET: &str = "preset";
+const KEY_SNOOZE_MINUTES: &str = "snoozeMinutes";
+
+/// The Settings tab's snooze length (5 minutes unless changed).
+fn snooze_minutes(app: &AppHandle) -> u64 {
+    app.store(SETTINGS_FILE)
+        .ok()
+        .and_then(|store| store.get(KEY_SNOOZE_MINUTES))
+        .and_then(|v| v.as_u64())
+        .filter(|m| SNOOZE_MINUTES.contains(m))
+        .unwrap_or(SNOOZE.as_secs() / 60)
+}
 
 #[tauri::command]
 pub fn set_preset(app: AppHandle, preset: Preset) -> Snapshot {
@@ -711,6 +752,23 @@ mod tests {
             effects,
             vec![Effect::Log(LogKind::Skipped), Effect::HidePopup]
         );
+    }
+
+    #[test]
+    fn snooze_uses_the_chosen_length() {
+        for minutes in SNOOZE_MINUTES {
+            let mut now = Instant::now();
+            let mut timer = in_break(&mut now);
+            timer.set_snooze(secs(minutes * 60));
+            timer.snooze_break(now);
+            assert_eq!(timer.snapshot(now).remaining_secs, minutes * 60);
+            assert_eq!(timer.snapshot(now).total_secs, minutes * 60);
+            // The break comes back when that runs out, not before.
+            assert_eq!(advance(&mut timer, &mut now, secs(minutes * 60) - TICK_INTERVAL), vec![]);
+            assert_eq!(timer.state, State::Snoozed);
+            advance(&mut timer, &mut now, TICK_INTERVAL);
+            assert_eq!(timer.state, State::Break);
+        }
     }
 
     #[test]

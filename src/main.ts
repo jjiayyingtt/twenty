@@ -5,6 +5,7 @@ import "@fontsource/poppins/500.css";
 import { initAudio } from "./audio";
 import { initSettings } from "./settings";
 import Menu from "./windows/Menu.vue";
+import Overlay from "./windows/Overlay.vue";
 import Panel from "./windows/Panel.vue";
 import Popup from "./windows/Popup.vue";
 import Widget from "./windows/Widget.vue";
@@ -27,7 +28,12 @@ if (import.meta.env.DEV && which === "dev") {
     listen<FlipConfig>(FLIP_TUNING_EVENT, (e) => Object.assign(flip, e.payload));
   }
 
-  const windows: Record<string, Component> = { popup: Popup, menu: Menu, panel: Panel };
+  const windows: Record<string, Component> = {
+    popup: Popup,
+    menu: Menu,
+    panel: Panel,
+    overlay: Overlay,
+  };
   const view = windows[which ?? ""] ?? Widget;
 
   // Every window reads the live settings first (a few ms), so nothing renders

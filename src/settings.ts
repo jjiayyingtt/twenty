@@ -13,6 +13,16 @@ export type Chime = (typeof CHIMES)[number];
 export const GOAL_HOURS = [2, 4, 6] as const;
 export type GoalHours = (typeof GOAL_HOURS)[number];
 
+/** What a click outside the break popup does. */
+// "block": the click is caught and does nothing, so the screen behind the
+// popup can't be clicked during a break.
+export const CLICK_OUTSIDE = ["nothing", "skip", "snooze", "block"] as const;
+export type ClickOutside = (typeof CLICK_OUTSIDE)[number];
+
+/** Snooze lengths offered (minutes); the timer reads the choice when snoozing. */
+export const SNOOZE_MINUTES = [2, 5, 10, 15] as const;
+export type SnoozeMinutes = (typeof SNOOZE_MINUTES)[number];
+
 export interface Settings {
   breakStartChime: Chime;
   breakEndChime: Chime;
@@ -22,8 +32,14 @@ export interface Settings {
   flipClack: boolean;
   /** Daily protected-time goal. */
   goalHours: GoalHours;
+  /** How long Snooze puts a break off for. */
+  snoozeMinutes: SnoozeMinutes;
   /** In-app reduced motion (on top of the Windows setting). */
   reducedMotion: boolean;
+  /** Dim every screen while a break is up. */
+  dimScreen: boolean;
+  /** A click outside the popup during a break: nothing, skip, snooze, or block. */
+  clickOutside: ClickOutside;
 }
 
 export const DEFAULTS: Settings = {
@@ -34,7 +50,12 @@ export const DEFAULTS: Settings = {
   muted: false,
   flipClack: false,
   goalHours: 4,
+  snoozeMinutes: 5,
   reducedMotion: false,
+  // Off by default: the spec's popup doesn't dim the screen.
+  dimScreen: false,
+  // Nothing by default: clicks outside the popup reach the apps under it.
+  clickOutside: "nothing",
 };
 
 /** In the app's data folder: %APPDATA%\com.twenty.eyecare\settings.json */
@@ -47,7 +68,10 @@ const valid: { [K in keyof Settings]: (v: unknown) => boolean } = {
   muted: (v) => typeof v === "boolean",
   flipClack: (v) => typeof v === "boolean",
   goalHours: (v) => GOAL_HOURS.includes(v as GoalHours),
+  snoozeMinutes: (v) => SNOOZE_MINUTES.includes(v as SnoozeMinutes),
   reducedMotion: (v) => typeof v === "boolean",
+  dimScreen: (v) => typeof v === "boolean",
+  clickOutside: (v) => CLICK_OUTSIDE.includes(v as ClickOutside),
 };
 
 const isSetting = (key: string): key is keyof Settings => key in DEFAULTS;

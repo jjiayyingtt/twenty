@@ -16,13 +16,23 @@ import Key from "../components/Key.vue";
 import { useTimer } from "../composables/useTimer";
 import { easing, reducedMotion } from "../motion";
 import { PRESETS } from "../presets";
-import { CHIMES, GOAL_HOURS, setSetting, settings, type Chime, type GoalHours } from "../settings";
+import {
+  CHIMES,
+  CLICK_OUTSIDE,
+  GOAL_HOURS,
+  SNOOZE_MINUTES,
+  setSetting,
+  settings,
+  type Chime,
+  type ClickOutside,
+  type GoalHours,
+} from "../settings";
 
 type Tab = "stats" | "settings";
 
 /** The panel's size at 100% Windows text size (CSS px). */
 const WIDTH = 420;
-const HEIGHT = 580;
+const HEIGHT = 632;
 
 const win = getCurrentWindow();
 const tab = ref<Tab>("stats");
@@ -73,6 +83,13 @@ const { snapshot, setPreset } = useTimer();
 const canChangePreset = computed(
   () => snapshot.value?.state === "idle" || snapshot.value?.state === "paused",
 );
+
+const CLICK_OUTSIDE_LABELS: Record<ClickOutside, string> = {
+  nothing: "Nothing",
+  skip: "Skip",
+  snooze: "Snooze",
+  block: "Block",
+};
 
 const CHIME_LABELS: Record<Chime, string> = {
   bell: "Bell",
@@ -284,6 +301,20 @@ onBeforeUnmount(() => {
               </div>
             </div>
 
+            <div class="row">
+              <span class="label">Snooze length</span>
+              <div class="keyrow seg control">
+                <Key
+                  v-for="m in SNOOZE_MINUTES"
+                  :key="m"
+                  :label="`${m} min`"
+                  show-label
+                  :active="settings.snoozeMinutes === m"
+                  @press="setSetting('snoozeMinutes', m)"
+                />
+              </div>
+            </div>
+
             <div v-for="which in (['breakStartChime', 'breakEndChime'] as const)" :key="which" class="row">
               <span class="label">{{ which === "breakStartChime" ? "Break-start chime" : "Break-end chime" }}</span>
               <div class="control inline">
@@ -343,6 +374,31 @@ onBeforeUnmount(() => {
                 aria-label="Flip clack"
                 @click="setSetting('flipClack', !settings.flipClack)"
               ></button>
+            </div>
+
+            <div class="row">
+              <span class="label" title="Dim every screen while a break is up">Dim screen</span>
+              <button
+                class="switch"
+                role="switch"
+                :aria-checked="settings.dimScreen"
+                aria-label="Dim screen during breaks"
+                @click="setSetting('dimScreen', !settings.dimScreen)"
+              ></button>
+            </div>
+
+            <div class="row">
+              <span class="label" title="What a click outside the break popup does. Block: the screen behind the popup can't be clicked until the break ends">Click outside</span>
+              <div class="keyrow seg control">
+                <Key
+                  v-for="a in CLICK_OUTSIDE"
+                  :key="a"
+                  :label="CLICK_OUTSIDE_LABELS[a]"
+                  show-label
+                  :active="settings.clickOutside === a"
+                  @press="setSetting('clickOutside', a)"
+                />
+              </div>
             </div>
 
             <div class="row">
@@ -595,8 +651,8 @@ onBeforeUnmount(() => {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  min-height: 46px;
-  padding: 7px 0;
+  min-height: 40px;
+  padding: 5px 0;
   border-bottom: 1px solid var(--channel);
 }
 
@@ -607,6 +663,7 @@ onBeforeUnmount(() => {
 .label {
   flex: none;
   width: 118px;
+  line-height: 1.25;
 }
 
 .control {
