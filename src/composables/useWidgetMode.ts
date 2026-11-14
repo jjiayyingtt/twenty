@@ -1,14 +1,17 @@
 // The widget's three modes, normal / compact / minimised, and the animated
 // changes between them. The widget owns these changes (the menu asks it via
 // events), so each one animates:
-//   normal -> compact   the housing shrinks to the display and the keys fade,
-//                       then the window shrinks
-//   compact -> normal   the window grows, then the housing and keys grow in
+//   normal -> compact   the keys fold up into the display (the face stays
+//                       still), then the window shrinks (and, docked to the
+//                       bottom edge, slides back down onto it: Rust)
+//   compact -> normal   the window grows (sliding up first if there's no room
+//                       below), then the keys unfold below the face
 //   minimise            the window flies into the tray icon (Rust) while the
 //                       housing shrinks to a point and fades; then it hides
 //   shown again         the reverse, out of the tray
-// While the height changes, the housing sits against the screen edge the
-// widget is docked to (Rust keeps that edge in place), so nothing jumps.
+// The housing is always at the top of the window and the window's top edge
+// never moves while its height changes, so nothing jumps (see Rust's
+// set_widget_compact).
 //
 // A touchpad pinch over the widget (Rust reads the touchpad: pinch.rs) drives
 // the same change live: the housing follows the fingers, and on release it
@@ -36,7 +39,6 @@ const MODE_MS = 220;
 /** Into / out of the tray: as long as Rust's flight of the window (FLY). */
 const FLY_MS = 300;
 
-export type Anchor = "top" | "bottom" | "center";
 type Pinch = { phase: "start" } | { phase: "move" | "end"; ratio: number };
 
 const clamp01 = (v: number) => Math.min(Math.max(v, 0), 1);
@@ -49,8 +51,6 @@ const frame = () => new Promise((r) => requestAnimationFrame(() => r(null)));
 
 /** `housing`: the element that shrinks, fades and flies. */
 export function useWidgetMode(housing: Ref<HTMLElement | undefined>) {
-  /** The docked screen edge the housing keeps to while its height changes. */
-  const anchor = ref<Anchor>("center");
   /** Following the fingers: no transitions, the housing tracks them exactly. */
   const live = ref(false);
   /** A change is animating: pinches and requests wait for it. */
@@ -68,10 +68,6 @@ export function useWidgetMode(housing: Ref<HTMLElement | undefined>) {
     ...(housingOpacity.value !== 1 && { opacity: housingOpacity.value }),
   }));
 
-  async function readAnchor() {
-    anchor.value = await invoke<Anchor>("widget_anchor").catch(() => "center" as Anchor);
-  }
-
   function resetPreview() {
     previewH.value = null;
     housingScale.value = 1;
@@ -84,7 +80,6 @@ export function useWidgetMode(housing: Ref<HTMLElement | undefined>) {
     if (busy || on === settings.compactClock) return resetPreview();
     busy = true;
     try {
-      await readAnchor();
       if (on) {
         if (!collapsed) {
           previewH.value = H_COMPACT;
@@ -175,7 +170,7 @@ export function useWidgetMode(housing: Ref<HTMLElement | undefined>) {
 
   function onPinch(p: Pinch) {
     if (busy) return;
-    if (p.phase === "start") return void readAnchor();
+    if (p.phase === "start") return;
     if (p.phase === "move") {
       live.value = true;
       return preview(p.ratio);
@@ -202,5 +197,5 @@ export function useWidgetMode(housing: Ref<HTMLElement | undefined>) {
     flyAnim?.cancel();
   });
 
-  return { anchor, live, rootStyle, housingStyle, keysOpacity };
+  return { live, rootStyle, housingStyle, keysOpacity };
 }

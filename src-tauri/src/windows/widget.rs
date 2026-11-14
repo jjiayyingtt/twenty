@@ -403,61 +403,94 @@ pub fn grip_resize(app: AppHandle, handle: Option<Handle>) -> Option<f64> {
 // Compact
 // ---------------------------------------------------------------------------
 
-/// Compact (clock face only, no key row) on or off, from the menu: the window
-/// changes height around its centre, at once. The widget webview follows the
-/// `compactClock` setting itself, which the menu saves.
+/// Compact (clock face only, no key row) on or off. Called by the widget
+/// webview, which animates the housing (always top-aligned in the window) and
+/// saves the setting; this changes the window's height, then returns.
+///
+/// The window's top edge never moves while its height changes: the webview
+/// draws from the window's top-left, and for a frame or two after a resize it
+/// still shows the old frame, so moving the top would make the clock jump.
+/// Instead the window slides (moving a window moves its content with it):
+///   shrinking   the bottom comes up; then, if it was docked to the bottom
+///               edge, it slides down onto it again
+///   growing     if there's no room below, it first slides up just enough;
+///               then the bottom goes down
 // SPEC-GAP: the spec has no compact widget; added at the user's request.
 #[tauri::command]
-pub fn set_widget_compact(app: AppHandle, compact: bool) {
+pub async fn set_widget_compact(app: AppHandle, compact: bool) {
     COMPACT.store(compact, Ordering::Relaxed);
-    // The widget animates the housing itself (no crossfade). The edge it is
-    // docked to stays put, so the housing doesn't jump as the window changes
-    // height: the webview lines the housing up with the same edge.
-    if let Some(window) = widget(&app) {
-        let (Some(old), Ok(scale)) = (current_rect(&window), window.scale_factor()) else {
-            return;
-        };
-        let screen = screen_for(&screens(&app), old);
-        let (w, h) = window_size(widget_width(&app), scale);
-        let rect = anchored_resize(old, w, h, screen.map(|s| s.area));
-        win32::set_rect(&window, rect);
-    }
+    let worker = app.clone();
+    // The slides take a moment: off the async runtime's threads.
+    let _ = tauri::async_runtime::spawn_blocking(move || resize_for_mode(&worker)).await;
     persist(&app);
 }
 
-/// Which edge of its screen's work area the widget is docked to, vertically:
-/// "top", "bottom", or "center" (neither: a left or right edge, or loose).
-fn vertical_anchor(rect: Rect, area: Option<Rect>) -> &'static str {
-    const NEAR: i32 = 2;
-    match area {
-        Some(a) if (a.bottom() - rect.bottom()).abs() <= NEAR => "bottom",
-        Some(a) if (rect.y - a.y).abs() <= NEAR => "top",
-        _ => "center",
+/// How long the slide onto (or away from) the docked edge takes.
+const SLIDE: Duration = Duration::from_millis(220);
+const SLIDE_FRAMES: u32 = 18;
+
+fn resize_for_mode(app: &AppHandle) {
+    let Some(window) = widget(app) else {
+        return;
+    };
+    let (Some(old), Ok(scale)) = (current_rect(&window), window.scale_factor()) else {
+        return;
+    };
+    let area = screen_for(&screens(app), old).map(|s| s.area);
+    let (_, h) = window_size(widget_width(app), scale);
+    let plan = height_change(old, h, area);
+    if let Some(y) = plan.slide_before {
+        slide(&window, old.x, old.y, y);
+    }
+    win32::set_rect(&window, plan.rect);
+    if let Some(y) = plan.slide_after {
+        slide(&window, plan.rect.x, plan.rect.y, y);
     }
 }
 
-/// `old` resized to `w` x `h`, keeping its docked edge (or its centre) in
-/// place, and inside the work area.
-fn anchored_resize(old: Rect, w: i32, h: i32, area: Option<Rect>) -> Rect {
-    let x = old.x + (old.w - w) / 2;
-    let y = match vertical_anchor(old, area) {
-        "bottom" => old.bottom() - h,
-        "top" => old.y,
-        _ => old.y + (old.h - h) / 2,
-    };
-    let (x, y) = area.map_or((x, y), |a| clamp(x, y, w, h, a));
-    Rect { x, y, w, h }
+/// A change of the widget's height without moving its top edge: where to
+/// slide first (to make room), the resized rect, and where to slide after
+/// (back onto the bottom edge).
+#[derive(Debug, PartialEq)]
+struct HeightChange {
+    slide_before: Option<i32>,
+    rect: Rect,
+    slide_after: Option<i32>,
 }
 
-/// The widget's vertical anchor, so its webview can line the housing up with
-/// the docked edge while it animates a change of height.
-#[tauri::command]
-pub fn widget_anchor(app: AppHandle) -> &'static str {
-    let Some(rect) = widget(&app).and_then(|w| current_rect(&w)) else {
-        return "center";
-    };
-    let area = screen_for(&screens(&app), rect).map(|s| s.area);
-    vertical_anchor(rect, area)
+fn height_change(old: Rect, h: i32, area: Option<Rect>) -> HeightChange {
+    let docked_bottom = area.is_some_and(|a| (a.bottom() - old.bottom()).abs() <= 2);
+    if h > old.h {
+        // Growing: room below first, if the bottom would go past the edge.
+        let overflow = area.map_or(0, |a| old.y + h - a.bottom()).max(0);
+        let y = old.y - overflow;
+        HeightChange {
+            slide_before: (overflow > 0).then_some(y),
+            rect: Rect { y, h, ..old },
+            slide_after: None,
+        }
+    } else {
+        // Shrinking: the bottom comes up; back down onto a bottom dock.
+        let rect = Rect { h, ..old };
+        HeightChange {
+            slide_before: None,
+            rect,
+            slide_after: area
+                .filter(|_| docked_bottom && h < old.h)
+                .map(|a| a.bottom() - h),
+        }
+    }
+}
+
+/// Slides the widget vertically from `from` to `to`, decelerating.
+fn slide(window: &WebviewWindow, x: i32, from: i32, to: i32) {
+    for i in 1..=SLIDE_FRAMES {
+        let t = i as f64 / SLIDE_FRAMES as f64;
+        let k = 1.0 - (1.0 - t).powi(3);
+        let y = from + ((to - from) as f64 * k).round() as i32;
+        win32::move_to(window, x, y);
+        std::thread::sleep(SLIDE / SLIDE_FRAMES);
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -616,20 +649,29 @@ mod tests {
     }
 
     #[test]
-    fn compact_keeps_the_docked_edge_in_place() {
+    fn a_height_change_never_moves_the_top_edge() {
         let area = Rect { x: 0, y: 0, w: 1920, h: 1040 };
-        // Docked to the bottom: the bottom stays, the top comes down.
+        // Docked to the bottom, shrinking: the top stays while the window
+        // shrinks, then it slides back down onto the edge.
         let bottom = Rect { x: 1600, y: 1040 - 184, w: 268, h: 184 };
-        assert_eq!(vertical_anchor(bottom, Some(area)), "bottom");
-        let r = anchored_resize(bottom, 268, 140, Some(area));
-        assert_eq!((r.y, r.bottom()), (1040 - 140, 1040));
-        // Docked to the top: the top stays.
+        let plan = height_change(bottom, 140, Some(area));
+        assert_eq!(plan.slide_before, None);
+        assert_eq!((plan.rect.y, plan.rect.h), (bottom.y, 140));
+        assert_eq!(plan.slide_after, Some(1040 - 140));
+        // Growing back from there: no room below, so up first, then taller.
+        let compact = Rect { y: 1040 - 140, h: 140, ..bottom };
+        let plan = height_change(compact, 184, Some(area));
+        assert_eq!(plan.slide_before, Some(1040 - 184));
+        assert_eq!((plan.rect.y, plan.rect.bottom()), (1040 - 184, 1040));
+        assert_eq!(plan.slide_after, None);
+        // Docked to the top (or loose): nothing slides, the top stays.
         let top = Rect { y: 0, ..bottom };
-        assert_eq!(anchored_resize(top, 268, 140, Some(area)).y, 0);
-        // On a side edge: about its centre.
-        let side = Rect { x: 0, y: 400, ..bottom };
-        assert_eq!(vertical_anchor(side, Some(area)), "center");
-        assert_eq!(anchored_resize(side, 268, 140, Some(area)).y, 422);
+        assert_eq!(
+            height_change(top, 140, Some(area)),
+            HeightChange { slide_before: None, rect: Rect { h: 140, ..top }, slide_after: None }
+        );
+        let loose = Rect { y: 400, h: 140, ..bottom };
+        assert_eq!(height_change(loose, 184, Some(area)).rect, Rect { h: 184, ..loose });
     }
 
     #[test]

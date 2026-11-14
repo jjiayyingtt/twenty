@@ -175,7 +175,7 @@ const openMenu = () => invoke("open_menu");
 
 // --- Normal / compact / minimised (menu, pinch): see useWidgetMode --------------------
 
-const { anchor, live, rootStyle, housingStyle, keysOpacity } = useWidgetMode(housing);
+const { live, rootStyle, housingStyle, keysOpacity } = useWidgetMode(housing);
 
 // --- Preset label ----------------------------------------------------------------
 
@@ -226,7 +226,6 @@ const labelVisible = computed(
   <div
     class="root"
     :class="{ compact: settings.compactClock, live }"
-    :data-anchor="anchor"
     :style="rootStyle"
     @wheel="drag.onWheel"
     @pointerenter="hovered = true"
@@ -335,25 +334,18 @@ const labelVisible = computed(
   display: flex;
   width: 100%;
   height: 100%;
-  align-items: center;
+  /* The housing sits at the top of the window (24 units of shadow padding
+     above it): when the height changes, the face stays put and the keys fold
+     away below it, and the window's top edge never moves (see
+     useWidgetMode). At rest it fills the window either way. */
+  align-items: flex-start;
   justify-content: center;
+  padding-top: calc(var(--u) * 24);
   transition: --h 220ms var(--ease-settle);
 }
 
 .root.compact {
   --h: 92;
-}
-
-/* While the height changes, the housing keeps to the screen edge the widget
-   is docked to (the window keeps that edge in place too). */
-.root[data-anchor="bottom"] {
-  align-items: flex-end;
-  padding-bottom: calc(var(--u) * 24);
-}
-
-.root[data-anchor="top"] {
-  align-items: flex-start;
-  padding-top: calc(var(--u) * 24);
 }
 
 .housing {
@@ -563,7 +555,8 @@ const labelVisible = computed(
    padding. Text itself gets no effects. */
 .preset-label {
   position: absolute;
-  top: calc(50% + var(--u) * (var(--h) / 2 + 2));
+  /* Just below the housing (which starts 24 units down). */
+  top: calc(var(--u) * (24 + var(--h) + 2));
   left: 50%;
   transform: translateX(-50%);
   padding: calc(var(--u) * 2) calc(var(--u) * 8);
