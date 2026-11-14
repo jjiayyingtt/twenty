@@ -351,6 +351,12 @@ onBeforeUnmount(() => {
               <span class="label">Gestures &amp; shortcuts</span>
               <svg class="chevron" viewBox="0 0 10 10" aria-hidden="true"><path d="M3.5 1.5L7 5 3.5 8.5" /></svg>
             </button>
+
+            <!-- Replays the first-run introduction (its own window). -->
+            <button class="row link" @click="invoke('open_intro')">
+              <span class="label">Introduction</span>
+              <svg class="chevron" viewBox="0 0 10 10" aria-hidden="true"><path d="M3.5 1.5L7 5 3.5 8.5" /></svg>
+            </button>
           </section>
 
           <!-- Reference: how to control the clock, compact mode included. -->

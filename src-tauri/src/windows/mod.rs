@@ -7,13 +7,14 @@
 //! crosses between monitors with different scale factors.
 //!
 //! One file per window: the break popup and the overlay behind it, the
-//! widget, the context menu, the tooltip and the control panel. The Win32
-//! calls they share are in `win32`.
+//! widget, the context menu, the tooltip, the control panel and the
+//! introduction. The Win32 calls they share are in `win32`.
 
 use std::sync::Mutex;
 
 use tauri::{AppHandle, Manager, WebviewWindow};
 
+pub(crate) mod intro;
 pub(crate) mod menu;
 pub(crate) mod panel;
 pub(crate) mod popup;
@@ -32,6 +33,7 @@ const OVERLAY: &str = "overlay";
 const MENU: &str = "menu";
 const TIP: &str = "tip";
 const PANEL: &str = "panel";
+const INTRO: &str = "intro";
 
 /// The settings store (shared with the webviews).
 use crate::SETTINGS_FILE as STORE_FILE;

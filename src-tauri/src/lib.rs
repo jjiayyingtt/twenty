@@ -38,7 +38,7 @@ fn enable_autostart_once(app: &AppHandle) {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    // The windows (widget, popup, overlay, tip, menu, panel) are declared in
+    // The windows (widget, popup, overlay, tip, menu, panel, intro) are declared in
     // tauri.conf.json, so all are created at launch; all but the widget start
     // hidden, and are shown and hidden rather than recreated.
     tauri::Builder::default()
@@ -70,6 +70,8 @@ pub fn run() {
             windows::hide_from_alt_tab(app.handle());
             windows::restore_widget(app.handle());
             tray::create(app.handle())?;
+            // The first launch opens the introduction.
+            windows::intro::show_if_first_run(app.handle());
 
             // Dev only: a normal window with sliders for tuning the flip.
             #[cfg(debug_assertions)]
@@ -111,6 +113,8 @@ pub fn run() {
             windows::tip::tip_hidden,
             windows::panel::open_panel,
             windows::panel::hide_panel,
+            windows::intro::open_intro,
+            windows::intro::close_intro,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

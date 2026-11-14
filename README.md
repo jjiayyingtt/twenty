@@ -54,8 +54,10 @@ typing in.
    from an unknown publisher, because the installer isn't code-signed: choose
    **More info → Run anyway**.
 3. The clock appears in the bottom-right corner of your screen, and a tray
-   icon appears in the taskbar. It starts automatically when you sign in to
-   Windows (you can turn this off in Settings).
+   icon appears in the taskbar. The first time, a short introduction plays
+   three clips of how it works (replay it from Settings → Introduction). It
+   starts automatically when you sign in to Windows (you can turn this off in
+   Settings).
 
 **Requirements:** Windows 10 or 11 (64-bit). The app uses Microsoft Edge
 WebView2, which comes with Windows 11; on Windows 10 the installer fetches it
@@ -69,7 +71,7 @@ for a clean removal.
 
 ## Quick start
 
-1. **Click the clock** (or the ▶ key) to start a focus block.
+1. **Click the ▶ key** (or the clock face) to start a focus block.
 2. When it reaches zero, the **break popup** appears. Look at something far
    away until it finishes, or use Skip / Snooze.
 3. The clock goes back to idle. Click it again for the next block.
@@ -129,6 +131,14 @@ src-tauri/target/release/bundle/msi/twenty_0.1.0_x64_en-US.msi
 
 The first build downloads the NSIS and WiX tools, so it takes a few minutes.
 
+The app icon and the installer artwork (welcome-page sidebar, header,
+banner) are drawn in `src-tauri/branding/art.html`. After changing it:
+
+```sh
+powershell -File src-tauri/branding/render.ps1    # PNG icon + installer BMPs
+pnpm tauri icon src-tauri/branding/icon.png       # every icon size
+```
+
 ### Checks
 
 ```sh
@@ -142,15 +152,17 @@ cargo clippy --all-targets -- -D warnings     # Rust lints
 
 ```
 src/                   Vue 3 + TypeScript frontend (one entry, one view per window)
-  windows/             Widget, Popup, Overlay (screen dim), Menu, Panel (settings), Tip
-  components/          FlipCard, Key, Dropdown, Options, GestureList
+  windows/             Widget, Popup, Overlay (screen dim), Menu, Panel (settings), Tip, Intro
+  components/          ClockHousing, BreakCard, FlipCard, Key, Dropdown, Options, GestureList
   composables/         useTimer, useDragMomentum, useWidgetMode, usePresetWind
+  intro/               the introduction's clips and their motion
   styles/              tokens.css (colour + motion), material.css (the plastic look)
 src-tauri/src/         Rust (Tauri 2)
   timer.rs             the timer state machine; ticks and events
   tray.rs              the tray icon
   pinch.rs             touchpad pinch over the clock (raw input)
   windows/             placing, showing and hiding each window
+src-tauri/branding/    the icon and installer artwork, and how it's rendered
 ```
 
 The timer runs in Rust; the windows are views that follow its events. The

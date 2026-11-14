@@ -55,6 +55,9 @@
   justify-content: center;
   gap: calc(var(--u) * 3);
   min-width: 0;
+  /* The 2 px darker base edge (below) shortens the visible face, so content
+     is centred on the face, not the whole key. */
+  padding: 0 0 2px;
   border-radius: calc(var(--row-r-top) - var(--c));
   background-color: var(--key);
   background-image:
@@ -122,6 +125,8 @@
     0 0 1px var(--shadow-contact);
   color: var(--text);
   cursor: default;
+  /* No base edge when pressed in: the whole key is the face. */
+  padding-bottom: 0;
 }
 
 .key.is-active .key-label {
@@ -266,6 +271,9 @@
   font-size: calc(var(--u) * 11);
   line-height: 1;
   color: var(--text-muted);
+  /* Trim the line box to the letters (cap height to baseline), so the text is
+     centred by what you see, not by the font's accent and descender space. */
+  text-box: trim-both cap alphabetic;
 }
 
 .key:disabled .key-label {

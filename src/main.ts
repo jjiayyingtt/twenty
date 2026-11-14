@@ -5,6 +5,7 @@ import "@fontsource/poppins/500.css";
 import { initAudio } from "./audio";
 import { initSettings } from "./settings";
 import { vTip } from "./tooltip";
+import Intro from "./windows/Intro.vue";
 import Menu from "./windows/Menu.vue";
 import Overlay from "./windows/Overlay.vue";
 import Panel from "./windows/Panel.vue";
@@ -36,6 +37,7 @@ if (import.meta.env.DEV && which === "dev") {
     panel: Panel,
     overlay: Overlay,
     tip: Tip,
+    intro: Intro,
   };
   const view = windows[which ?? ""] ?? Widget;
 

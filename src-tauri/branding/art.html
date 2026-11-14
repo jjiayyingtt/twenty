@@ -1,0 +1,262 @@
+<!doctype html>
+<!--
+  The source of twenty's icon and installer artwork, in the app's own
+  materials (charcoal soft-touch plastic, flip cards). Rendered to PNG at
+  exact sizes with headless Edge by render.ps1, then converted to BMP where the
+  installers need it. ?v= picks the piece:
+    icon     1024 x 1024  the app icon (pnpm tauri icon makes every size)
+    sidebar   164 x 314   NSIS welcome / finish pages
+    header    150 x 57    NSIS inner pages (top-right of a white header)
+    banner    493 x 58    MSI inner dialogs (WiX writes the title on the left)
+    dialog    493 x 312   MSI welcome / finish (WiX writes on the right)
+-->
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <style>
+      :root {
+        --housing: #0e0e10;
+        --well: #070708;
+        --flap-hi: #34353b;
+        --flap-lo: #24252a;
+        --digit: #e2e3e8;
+        --muted: #8a8b93;
+        --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23g)' opacity='0.07'/%3E%3C/svg%3E");
+      }
+      * {
+        box-sizing: border-box;
+        margin: 0;
+      }
+      html,
+      body {
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+        background: transparent;
+        font-family: "Segoe UI Variable Display", "Segoe UI", sans-serif;
+      }
+      /* Each piece at its exact size (?w= & ?h=), in the top-left corner:
+         headless Edge won't make a window narrower than about 500 px, so the
+         render script shoots a wider window and crops. */
+      .piece {
+        display: none;
+        position: relative;
+        width: var(--w);
+        height: var(--h);
+        overflow: hidden;
+      }
+      body[data-v="icon"] .icon,
+      body[data-v="sidebar"] .sidebar,
+      body[data-v="header"] .header,
+      body[data-v="banner"] .banner,
+      body[data-v="dialog"] .dialog {
+        display: block;
+      }
+
+      /* --- The parts ----------------------------------------------------------- */
+
+      /* The plastic: charcoal with grain, lit softly from above. */
+      .plastic {
+        background-color: var(--housing);
+        background-image:
+          var(--grain),
+          linear-gradient(to bottom, rgba(255, 255, 255, 0.05), rgba(0, 0, 0, 0.12));
+        box-shadow:
+          inset 0 1px 0 rgba(255, 255, 255, 0.09),
+          inset 0 -1px 0 rgba(0, 0, 0, 0.5);
+      }
+
+      /* A flip card: two flaps, lighter at the top, with the hinge line. */
+      .card {
+        position: relative;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        border-radius: var(--r);
+        background: linear-gradient(to bottom, var(--flap-hi), var(--flap-lo));
+        box-shadow:
+          inset 0 1px 0 rgba(255, 255, 255, 0.08),
+          0 1px 2px rgba(0, 0, 0, 0.6);
+        color: var(--digit);
+        font-weight: 600;
+        font-variant-numeric: tabular-nums;
+        letter-spacing: -0.02em;
+        line-height: 1;
+      }
+      .card::after {
+        content: "";
+        position: absolute;
+        left: 0;
+        right: 0;
+        top: 50%;
+        height: max(1px, 0.012em);
+        background: rgba(0, 0, 0, 0.75);
+        box-shadow: 0 1px 0 rgba(255, 255, 255, 0.05);
+      }
+
+      /* The clock face: a recessed well holding [20] [00]. */
+      .face {
+        display: flex;
+        gap: calc(var(--s) * 4);
+        padding: calc(var(--s) * 4);
+        border-radius: calc(var(--s) * 14);
+        background: var(--well);
+        box-shadow:
+          0 0 0 1px rgba(0, 0, 0, 0.75),
+          inset 0 2px 4px rgba(0, 0, 0, 0.7);
+      }
+      .face .card {
+        --r: calc(var(--s) * 10);
+        width: calc(var(--s) * 100);
+        height: calc(var(--s) * 72);
+        font-size: calc(var(--s) * 50);
+      }
+      /* The housing around the face. */
+      .clock {
+        display: inline-block;
+        padding: calc(var(--s) * 6);
+        border-radius: calc(var(--s) * 20);
+        box-shadow:
+          inset 0 1px 0 rgba(255, 255, 255, 0.09),
+          inset 0 -1px 0 rgba(0, 0, 0, 0.5),
+          0 calc(var(--s) * 6) calc(var(--s) * 16) rgba(0, 0, 0, 0.55);
+      }
+
+      .wordmark {
+        color: var(--digit);
+        font-weight: 600;
+        letter-spacing: -0.02em;
+      }
+      .tagline {
+        color: var(--muted);
+        font-family: "Segoe UI", sans-serif;
+        letter-spacing: 0.22em;
+      }
+
+      /* --- The app icon: one big flip card on a plastic tile ------------------- */
+
+      .icon {
+        padding: 48px;
+      }
+      .icon .tile {
+        width: 100%;
+        height: 100%;
+        border-radius: 22%;
+        padding: 9%;
+        box-shadow:
+          inset 0 4px 0 rgba(255, 255, 255, 0.08),
+          inset 0 -6px 0 rgba(0, 0, 0, 0.45);
+      }
+      .icon .well {
+        width: 100%;
+        height: 100%;
+        border-radius: 15%;
+        padding: 5%;
+        background: var(--well);
+        box-shadow: inset 0 8px 16px rgba(0, 0, 0, 0.8);
+      }
+      .icon .card {
+        --r: 11%;
+        width: 100%;
+        height: 100%;
+        font-size: 430px;
+      }
+      .icon .card::after {
+        height: 10px;
+      }
+
+      /* --- Dark panels: NSIS sidebar, the MSI dialog's left side --------------- */
+
+      .panel {
+        position: absolute;
+        inset: 0;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 18px;
+        background-color: #121214;
+        background-image:
+          var(--grain),
+          radial-gradient(120% 70% at 50% 30%, #26262b, transparent 70%);
+      }
+      /* --s: one housing unit, a length (the clock is 220 units wide). */
+      .panel .clock {
+        --s: 0.58px;
+      }
+      .panel .wordmark {
+        font-size: 30px;
+      }
+      .panel .tagline {
+        margin-top: -12px;
+        font-size: 9px;
+      }
+
+      /* --- Light strips: NSIS header, MSI banner (a tile at the right) --------- */
+
+      .strip {
+        position: absolute;
+        inset: 0;
+        background: #fff;
+      }
+      .strip .mini {
+        position: absolute;
+        top: 50%;
+        right: 10px;
+        width: 48px;
+        height: 48px;
+        margin-top: -24px;
+      }
+
+      .dialog .panel {
+        right: auto;
+        width: 164px;
+      }
+      .dialog .rest {
+        position: absolute;
+        inset: 0 0 0 164px;
+        background: #fff;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="piece icon">
+      <div class="tile plastic">
+        <div class="well"><div class="card">20</div></div>
+      </div>
+    </div>
+
+    <div class="piece sidebar">
+      <div class="panel">
+        <div class="clock plastic"><div class="face"><div class="card">20</div><div class="card">00</div></div></div>
+        <div class="wordmark">twenty</div>
+        <div class="tagline">20 · 20 · 20</div>
+      </div>
+    </div>
+
+    <!-- The light strips show the app icon itself (rendered first). -->
+    <div class="piece header">
+      <div class="strip"><img class="mini" src="icon.png" alt="" /></div>
+    </div>
+
+    <div class="piece banner">
+      <div class="strip"><img class="mini" src="icon.png" alt="" /></div>
+    </div>
+
+    <div class="piece dialog">
+      <div class="panel">
+        <div class="clock plastic"><div class="face"><div class="card">20</div><div class="card">00</div></div></div>
+        <div class="wordmark">twenty</div>
+        <div class="tagline">20 · 20 · 20</div>
+      </div>
+      <div class="rest"></div>
+    </div>
+
+    <script>
+      const q = new URLSearchParams(location.search);
+      document.body.dataset.v = q.get("v") || "icon";
+      document.body.style.setProperty("--w", `${q.get("w") || 1024}px`);
+      document.body.style.setProperty("--h", `${q.get("h") || 1024}px`);
+    </script>
+  </body>
+</html>

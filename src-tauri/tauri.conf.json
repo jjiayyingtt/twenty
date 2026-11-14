@@ -60,6 +60,22 @@
         "focus": false
       },
       {
+        "label": "intro",
+        "title": "twenty",
+        "url": "index.html?window=intro",
+        "width": 560,
+        "height": 400,
+        "visible": false,
+        "decorations": false,
+        "transparent": false,
+        "shadow": true,
+        "center": true,
+        "resizable": false,
+        "maximizable": false,
+        "skipTaskbar": false,
+        "focus": false
+      },
+      {
         "label": "overlay",
         "title": "twenty dim",
         "url": "index.html?window=overlay",
@@ -118,12 +134,25 @@
   "bundle": {
     "active": true,
     "targets": "all",
+    "shortDescription": "A 20-20-20 eye-care timer",
+    "longDescription": "twenty is a small flip-clock for your desktop that reminds you to rest your eyes: every 20 minutes, look 20 feet away for 20 seconds.",
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",
       "icons/128x128@2x.png",
       "icons/icon.icns",
       "icons/icon.ico"
-    ]
+    ],
+    "windows": {
+      "nsis": {
+        "installerIcon": "icons/icon.ico",
+        "headerImage": "branding/header.bmp",
+        "sidebarImage": "branding/sidebar.bmp"
+      },
+      "wix": {
+        "bannerPath": "branding/banner.bmp",
+        "dialogImagePath": "branding/dialog.bmp"
+      }
+    }
   }
 }

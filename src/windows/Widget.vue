@@ -1,27 +1,18 @@
 <script setup lang="ts">
-// The flip-clock widget: one soft-touch plastic housing with a recessed
-// display well ([MM] [SS], state glyph on the hinge) and a row of three keys
-// (Start/Pause · Preset · Menu). The preset label shows below it.
+// The flip-clock widget window: the clock (ClockHousing) wired to the timer,
+// with dragging, resizing from its edges, the mode changes (useWidgetMode) and
+// the preset label below it.
 //
-// Geometry, in housing units (`--u`; the housing is 220 units wide, which is
-// 220 px at the default size):
-//   housing    220 x 136, corner radius 20, gap 6 between all parts
-//   well       208 x 80 at (6, 6), radius 14 (= 20 - 6: concentric)
-//   cards      inside the well, 4 in from its edge, 4 apart, radius 10
-//   keys       208 x 38 at (6, 92), bottom radius 14 (concentric)
-// The window adds 24 units of shadow padding on every side (268 x 184).
-// Compact: no key row, so the housing is 220 x 92 (the well plus 6 all round)
-// and the window 268 x 140. Click the face to start/pause; everything else is
-// in the right-click menu.
-// Everything is in `--u`, derived from the window width, so it all scales
-// together. Not px: WebView2 enlarges px by the Windows text-size setting,
-// which would push the housing past the window's edges.
+// The housing is 220 units (`--u`) wide, which is 220 px at the default size;
+// the window adds 24 units of shadow padding on every side (268 x 184, or
+// 268 x 140 compact). Everything is in `--u`, derived from the window width,
+// so it all scales together. Not px: WebView2 enlarges px by the Windows
+// text-size setting, which would push the housing past the window's edges.
 import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { clack } from "../audio";
-import FlipCard from "../components/FlipCard.vue";
-import Key from "../components/Key.vue";
+import ClockHousing from "../components/ClockHousing.vue";
 import { useDragMomentum, type Handle } from "../composables/useDragMomentum";
 import { usePresetWind } from "../composables/usePresetWind";
 import { useTimer, type Preset } from "../composables/useTimer";
@@ -40,7 +31,9 @@ const { lifted } = drag;
 // edge, half on its outer plastic margin and half just outside it.
 const HANDLES: Handle[] = ["n", "s", "e", "w", "ne", "nw", "se", "sw"];
 
-const housing = ref<HTMLElement>();
+const clock = ref<InstanceType<typeof ClockHousing>>();
+/** The housing element (the clock's root), for the mode changes' animations. */
+const housing = computed<HTMLElement | undefined>(() => clock.value?.$el);
 
 const state = computed(() => snapshot.value?.state ?? "idle");
 
@@ -97,12 +90,11 @@ function changePreset(index: number) {
   wind.start(cards.value, next.minutes, fullFlip + 50);
 }
 
-const presetKey = ref<InstanceType<typeof Key>>();
 let wiggleAnim: Animation | undefined;
 
 /** Blocked: the Preset key's icon wiggles +-4deg, 2 cycles; nothing changes. */
 function blocked() {
-  const icon = (presetKey.value?.$el as HTMLElement | undefined)?.querySelector(".preset-mins, svg");
+  const icon = clock.value?.middleIcon();
   if (!icon) return;
   wiggleAnim?.cancel();
   const w = wiggle.angle;
@@ -159,16 +151,22 @@ watch(
 // --- Keys ----------------------------------------------------------------------------
 
 /** The Start/Pause key shows what it will do. */
-const startKey = computed(() =>
-  state.value === "focusing" || state.value === "snoozed"
-    ? { icon: "pause", label: "Pause" }
-    : { icon: "play", label: state.value === "paused" ? "Resume" : "Start" },
-);
 // SPEC-GAP: during a break or snooze start/pause doesn't apply, so the key is
 // disabled (as the menu's Start/Pause item is).
-const startDisabled = computed(
-  () => !["idle", "focusing", "paused"].includes(state.value),
-);
+const startKey = computed(() => ({
+  ...(state.value === "focusing" || state.value === "snoozed"
+    ? { icon: "pause" as const, label: "Pause" }
+    : { icon: "play" as const, label: state.value === "paused" ? "Resume" : "Start" }),
+  disabled: !["idle", "focusing", "paused"].includes(state.value),
+}));
+
+/** The middle key: the preset's minutes while Idle, Reset once started. */
+const middleKey = computed(() => ({
+  preset: presetMode.value,
+  minutes: shownPreset.value.minutes,
+  label: presetMode.value ? `${shownPreset.value.label} preset · press or scroll to change` : "Reset",
+  disabled: !presetMode.value && resetDisabled.value,
+}));
 
 // Right-click or the Menu key: the context menu, at the cursor.
 const openMenu = () => invoke("open_menu");
@@ -231,78 +229,30 @@ const labelVisible = computed(
     @pointerenter="hovered = true"
     @pointerleave="hovered = false"
   >
-    <div
-      ref="housing"
-      class="housing plastic raised"
+    <!-- SPEC-GAP: audio lives in the widget webview; the popup's countdown
+         card asks it to clack (audio://clack). -->
+    <ClockHousing
+      ref="clock"
       :class="{ lifted }"
       :style="housingStyle"
       data-tip-avoid
+      :mm="cards.mm"
+      :ss="cards.ss"
+      :quick-ms="cards.quickMs"
+      :dim="dim"
+      :glyph="glyph"
+      :compact="settings.compactClock"
+      :keys-opacity="keysOpacity"
+      :start="startKey"
+      :middle="middleKey"
       v-on="drag.housing"
       @contextmenu.prevent="openMenu"
-    >
-      <!-- The display: two flip cards recessed into the housing. -->
-      <div class="well recessed">
-        <!-- Minute rollover: MM starts a beat after SS. -->
-        <!-- SPEC-GAP: audio lives in the widget webview; the popup's
-             countdown card asks it to clack (audio://clack). -->
-        <FlipCard
-          class="card"
-          :value="cards.mm"
-          :dim="dim"
-          :delay="flip.rolloverDelay"
-          :quick-ms="cards.quickMs"
-          @land="clack"
-        />
-        <FlipCard class="card" :value="cards.ss" :dim="dim" @land="clack" />
-
-        <!-- SPEC-GAP: the spec doesn't place the state glyph. It sits on a
-             small hub at the centre of the hinge line, between the cards. -->
-        <Transition name="glyph">
-          <div v-if="glyph" :key="glyph" class="hub plastic">
-            <svg v-if="glyph === 'play'" viewBox="0 0 24 24">
-              <path d="M9 6.5v11l8.5-5.5z" />
-            </svg>
-            <svg v-else viewBox="0 0 24 24">
-              <path d="M9.5 7v10M14.5 7v10" />
-            </svg>
-          </div>
-        </Transition>
-      </div>
-
-      <div v-if="!settings.compactClock" class="keyrow" :style="{ opacity: keysOpacity }">
-        <Key :label="startKey.label" :disabled="startDisabled" @press="toggle">
-          <svg v-if="startKey.icon === 'play'" viewBox="0 0 24 24">
-            <path d="M8.5 6v12l9.5-6z" />
-          </svg>
-          <svg v-else viewBox="0 0 24 24">
-            <path d="M9 6v12M15 6v12" />
-          </svg>
-        </Key>
-        <!-- Preset while Idle; Reset once the clock has started. -->
-        <Key
-          ref="presetKey"
-          :label="presetMode ? `${shownPreset.label} preset · press or scroll to change` : 'Reset'"
-          :disabled="!presetMode && resetDisabled"
-          @press="onMiddleKey"
-          @wheel="onPresetWheel"
-        >
-          <!-- Preset: the current preset's focus minutes ("20m"), which a
-               press steps on. Reset: a counter-clockwise arrow, back. -->
-          <span v-if="presetMode" class="preset-mins">{{ shownPreset.minutes }}m</span>
-          <svg v-else viewBox="0 0 24 24">
-            <path d="M5.5 12a6.5 6.5 0 1 0 1.9-4.6M6.5 4v3.9h3.9" />
-          </svg>
-        </Key>
-        <Key label="Menu" @press="openMenu">
-          <!-- ⋯ drawn as round-capped strokes, so the dots have the same light
-               weight as the other keys' line art (filled circles looked heavy;
-               three lines looked like a square at this size). -->
-          <svg class="dots" viewBox="0 0 24 24">
-            <path d="M6 12h.01M12 12h.01M18 12h.01" />
-          </svg>
-        </Key>
-      </div>
-    </div>
+      @land="clack"
+      @start="toggle"
+      @middle="onMiddleKey"
+      @middle-wheel="onPresetWheel"
+      @menu="openMenu"
+    />
 
     <!-- Resize handles on every edge and corner (invisible; the cursor shows
          the direction). -->
@@ -348,29 +298,10 @@ const labelVisible = computed(
   --h: 92;
 }
 
-.housing {
-  position: relative;
-  width: calc(var(--u) * 220);
-  height: calc(var(--u) * var(--h));
-  border-radius: calc(var(--u) * 20);
-  /* The keys are cut off by the housing as it shrinks to the display. */
-  overflow: hidden;
-  touch-action: none;
-  /* Drop: settle back over 200 ms. Mode changes: scale and fade, 220 ms. */
-  transition:
-    transform var(--dur-base) var(--ease-settle),
-    box-shadow var(--dur-base) var(--ease-settle),
-    opacity 220ms var(--ease-settle);
-}
-
-.keyrow {
-  transition: opacity 160ms linear;
-}
 
 /* Following the fingers of a pinch: no easing, it tracks them exactly. */
 .root.live,
-.root.live .housing,
-.root.live .keyrow {
+.root.live .housing {
   transition: none;
 }
 
@@ -391,85 +322,6 @@ const labelVisible = computed(
   transition-duration: var(--dur-small);
 }
 
-.well {
-  position: absolute;
-  left: calc(var(--u) * 6);
-  top: calc(var(--u) * 6);
-  width: calc(var(--u) * 208);
-  height: calc(var(--u) * 80);
-  display: flex;
-  gap: calc(var(--u) * 4);
-  padding: calc(var(--u) * 4);
-  border-radius: calc(var(--u) * 14);
-}
-
-.card {
-  --card-radius: calc(var(--u) * 10);
-  flex: 1;
-  height: 100%;
-}
-
-/* The state glyph's hub, raised slightly on the hinge line. */
-.hub {
-  --surface: var(--key);
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  width: calc(var(--u) * 20);
-  height: calc(var(--u) * 20);
-  margin: calc(var(--u) * -10) 0 0 calc(var(--u) * -10);
-  border-radius: 50%;
-  box-shadow:
-    inset 0 1px 0 var(--bevel-hi),
-    inset 0 -1px 0 var(--bevel-lo),
-    0 1px 2px var(--shadow-contact);
-  color: var(--icon);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.hub svg {
-  width: 70%;
-  height: 70%;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.5px;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-
-.hub svg * {
-  vector-effect: non-scaling-stroke;
-}
-
-.keyrow {
-  --row-r-top: calc(var(--u) * 6);
-  --row-r-bottom: calc(var(--u) * 14);
-  --icon-size: calc(var(--u) * 15);
-  position: absolute;
-  left: calc(var(--u) * 6);
-  top: calc(var(--u) * 92);
-  width: calc(var(--u) * 208);
-  height: calc(var(--u) * 38);
-}
-
-/* The Preset key's label: the current preset's minutes, in place of an icon,
-   the same colour as the icons (it lights up on hover with them). */
-.preset-mins {
-  display: inline-block;
-  font-size: calc(var(--u) * 10.5);
-  font-weight: 500;
-  font-variant-numeric: tabular-nums;
-  line-height: 1;
-  letter-spacing: 0.02em;
-}
-
-/* The Menu key's dots: a little heavier than the 1.5 px lines so they read as
-   dots, still light. */
-.keyrow .dots {
-  stroke-width: 2.2px;
-}
 
 /* Resize handles. The housing sits at (24, 24) in the window and is
    220 x h (136, or 92 compact); edge bands are 12 units thick, centred on its
@@ -591,23 +443,4 @@ const labelVisible = computed(
   opacity: 0;
 }
 
-/* Glyph fades in and scales 0.9 -> 1. */
-.glyph-enter-active {
-  transition:
-    opacity var(--dur-small) var(--ease-settle),
-    transform var(--dur-small) var(--ease-settle);
-}
-
-.glyph-leave-active {
-  transition: opacity var(--dur-small) var(--ease-exit);
-}
-
-.glyph-enter-from {
-  opacity: 0;
-  transform: scale(0.9);
-}
-
-.glyph-leave-to {
-  opacity: 0;
-}
 </style>
