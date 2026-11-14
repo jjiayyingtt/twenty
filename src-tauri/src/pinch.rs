@@ -78,6 +78,8 @@ const USAGE_X: u16 = 0x30;
 const USAGE_Y: u16 = 0x31;
 const USAGE_TIP_SWITCH: u16 = 0x42;
 const USAGE_CONTACT_ID: u16 = 0x51;
+/// Scan time: the same for every report of one frame (all fingers).
+const USAGE_SCAN_TIME: u16 = 0x56;
 const HIDP_INPUT: i32 = 0;
 const HIDP_STATUS_SUCCESS: i32 = 0x0011_0000;
 
@@ -316,19 +318,44 @@ struct Device {
     y_scale: f64,
 }
 
+/// One finger on the touchpad.
+#[derive(Clone, Copy, Debug)]
+struct Contact {
+    /// Physical units, so X and Y distances compare.
+    pos: [f64; 2],
+    /// When it was last reported (a contact not reported for STALE has lifted).
+    at: Instant,
+    /// The frame it was last reported in (scan time), if the touchpad says.
+    /// Many touchpads report one finger per report, so two fingers' latest
+    /// positions can be a frame apart; they're only compared when they match.
+    scan: Option<u32>,
+}
+
 #[derive(Default)]
 struct State {
     devices: HashMap<usize, Option<Device>>,
-    /// Contact id -> position (physical units) and when last reported.
-    contacts: HashMap<u32, ([f64; 2], Instant)>,
+    /// Contact id -> the finger.
+    contacts: HashMap<u32, Contact>,
     gesture: Option<Gesture>,
 }
 
 struct Gesture {
     start: f64,
+    /// Where the fingers' midpoint started (to tell a scroll from a pinch).
+    mid: [f64; 2],
     /// The last ratio sent.
     last: f64,
+    /// The gap has clearly changed: a pinch, never to be taken for a scroll.
+    pinching: bool,
+    /// The fingers moved together: a scroll. Ignored until they lift.
+    scroll: bool,
 }
+
+/// A gap change of this share of the start makes it a pinch for sure.
+const PINCH_SURE: f64 = 0.1;
+/// The fingers moving together more than this share of their gap, and more
+/// than twice the change in the gap, is a scroll, not a pinch.
+const SCROLL_TRAVEL: f64 = 0.25;
 
 thread_local! {
     static STATE: RefCell<State> = RefCell::new(State::default());
@@ -378,7 +405,7 @@ unsafe fn on_input(handle: isize) {
                 read_report(device, report, report_size, contacts, now);
             }
         }
-        state.contacts.retain(|_, (_, at)| now.duration_since(*at) < STALE);
+        state.contacts.retain(|_, c| now.duration_since(c.at) < STALE);
         if let (Some(pinch), Some(app)) = (follow(&mut state, pointer_over_widget), APP.get()) {
             let _ = app.emit_to(WIDGET, EVENT_PINCH, pinch);
         }
@@ -443,7 +470,7 @@ unsafe fn read_report(
     device: &Device,
     report: *const u8,
     len: u32,
-    contacts: &mut HashMap<u32, ([f64; 2], Instant)>,
+    contacts: &mut HashMap<u32, Contact>,
     now: Instant,
 ) {
     let pp = device.preparsed.as_ptr() as *const c_void;
@@ -452,6 +479,8 @@ unsafe fn read_report(
         (HidP_GetUsageValue(HIDP_INPUT, page, lc, usage, &mut v, pp, report, len) == HIDP_STATUS_SUCCESS)
             .then_some(v)
     };
+    // In the top-level collection, once per report.
+    let scan = value(HID_USAGE_PAGE_DIGITIZER, 0, USAGE_SCAN_TIME);
     for &lc in &device.fingers {
         let (Some(id), Some(x), Some(y)) = (
             value(HID_USAGE_PAGE_DIGITIZER, lc, USAGE_CONTACT_ID),
@@ -475,7 +504,7 @@ unsafe fn read_report(
             && usages[..n as usize].contains(&USAGE_TIP_SWITCH);
         if tip {
             let pos = [x as f64 * device.x_scale, y as f64 * device.y_scale];
-            contacts.insert(id, (pos, now));
+            contacts.insert(id, Contact { pos, at: now, scan });
         } else {
             contacts.remove(&id);
         }
@@ -484,14 +513,23 @@ unsafe fn read_report(
 
 /// Follows a two-finger gesture: what to tell the widget, if anything. A
 /// gesture only starts while `over_widget()` says the pointer is over the
-/// visible widget, and then follows the fingers wherever they go.
+/// visible widget, and then follows the fingers wherever they go. A two-finger
+/// scroll (the fingers moving together) is dropped: anything it previewed is
+/// sent back to 1, and nothing more until the fingers lift.
 fn follow(state: &mut State, over_widget: impl Fn() -> bool) -> Option<Pinch> {
     if state.contacts.len() != 2 {
-        return state.gesture.take().map(|g| Pinch::End { ratio: g.last });
+        let g = state.gesture.take()?;
+        return (!g.scroll).then_some(Pinch::End { ratio: g.last });
     }
-    let mut points = state.contacts.values().map(|(p, _)| *p);
-    let (a, b) = (points.next().unwrap(), points.next().unwrap());
+    let mut fingers = state.contacts.values();
+    let (a, b) = (*fingers.next().unwrap(), *fingers.next().unwrap());
+    // Only positions from the same frame are compared.
+    if a.scan.is_some() && a.scan != b.scan {
+        return None;
+    }
+    let (a, b) = (a.pos, b.pos);
     let distance = (a[0] - b[0]).hypot(a[1] - b[1]);
+    let mid = [(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0];
     match &mut state.gesture {
         None => {
             // Only over the visible widget, and not with the fingers
@@ -499,14 +537,28 @@ fn follow(state: &mut State, over_widget: impl Fn() -> bool) -> Option<Pinch> {
             if distance > 0.0 && over_widget() {
                 state.gesture = Some(Gesture {
                     start: distance,
+                    mid,
                     last: 1.0,
+                    pinching: false,
+                    scroll: false,
                 });
                 return Some(Pinch::Start);
             }
             None
         }
+        Some(g) if g.scroll => None,
         Some(g) => {
             let ratio = distance / g.start;
+            let change = (distance - g.start).abs();
+            let travel = (mid[0] - g.mid[0]).hypot(mid[1] - g.mid[1]);
+            // Checked before a pinch can be taken as sure, so a fast scroll
+            // whose gap wobbles is still caught.
+            if !g.pinching && travel > SCROLL_TRAVEL * g.start && travel > 2.0 * change {
+                // A scroll: undo any preview, then ignore it.
+                g.scroll = true;
+                return Some(Pinch::End { ratio: 1.0 });
+            }
+            g.pinching |= change > PINCH_SURE * g.start;
             if (ratio - g.last).abs() < MIN_CHANGE {
                 return None;
             }
@@ -542,12 +594,13 @@ mod tests {
         assert_eq!(std::mem::size_of::<RawInputDevice>(), 16);
     }
 
-    fn contacts(points: &[[f64; 2]]) -> HashMap<u32, ([f64; 2], Instant)> {
+    /// Fingers at `points`, all reported in the same frame.
+    fn contacts(points: &[[f64; 2]]) -> HashMap<u32, Contact> {
         let now = Instant::now();
         points
             .iter()
             .enumerate()
-            .map(|(i, p)| (i as u32, (*p, now)))
+            .map(|(i, p)| (i as u32, Contact { pos: *p, at: now, scan: Some(7) }))
             .collect()
     }
 
@@ -582,10 +635,45 @@ mod tests {
     }
 
     #[test]
-    fn a_two_finger_scroll_sends_nothing() {
+    fn a_two_finger_scroll_is_dropped() {
         let mut state = started(20.0);
-        // Both fingers moved down together: same distance apart.
+        // Both fingers moved down together: same distance apart. Dropped
+        // (sent back to 1, in case anything was previewed)...
         state.contacts = contacts(&[[0.0, 30.0], [20.0, 30.0]]);
+        assert_eq!(follow(&mut state, || true), Some(Pinch::End { ratio: 1.0 }));
+        // ...then ignored, even if the gap changes, until the fingers lift.
+        state.contacts = contacts(&[[0.0, 40.0], [10.0, 40.0]]);
+        assert_eq!(follow(&mut state, || true), None);
+        state.contacts = contacts(&[[0.0, 40.0]]);
+        assert_eq!(follow(&mut state, || true), None);
+        assert!(state.gesture.is_none());
+    }
+
+    #[test]
+    fn a_fast_scroll_with_a_wobbling_gap_is_still_a_scroll() {
+        // The gap wobbles by 15% while the fingers travel 3x their gap.
+        let mut state = started(20.0);
+        state.contacts = contacts(&[[0.0, 60.0], [17.0, 60.0]]);
+        assert_eq!(follow(&mut state, || true), Some(Pinch::End { ratio: 1.0 }));
+    }
+
+    #[test]
+    fn a_pinch_that_drifts_a_little_is_still_a_pinch() {
+        let mut state = started(40.0);
+        // Closed to 70% while the midpoint drifted 4.
+        assert_eq!(at(&mut state, 10.0, 38.0), Some(Pinch::Move { ratio: 0.7 }));
+        // Now sure it's a pinch: a larger drift later doesn't drop it.
+        state.contacts = contacts(&[[10.0, 20.0], [38.0, 20.0]]);
+        assert_eq!(follow(&mut state, || true), None); // same gap: no change
+        assert!(!state.gesture.as_ref().unwrap().scroll);
+    }
+
+    #[test]
+    fn fingers_from_different_frames_are_not_compared() {
+        let mut state = started(40.0);
+        // One finger's latest report is a frame behind the other's.
+        state.contacts = contacts(&[[5.0, 0.0], [30.0, 0.0]]);
+        state.contacts.get_mut(&1).unwrap().scan = Some(8);
         assert_eq!(follow(&mut state, || true), None);
     }
 

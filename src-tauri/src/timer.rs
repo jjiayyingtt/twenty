@@ -120,12 +120,6 @@ pub struct Timer {
     /// Time left on the focus block while Paused.
     paused_remaining: Duration,
     last_tick: Option<Instant>,
-    /// Debug builds only (`TWENTY_DEV_FAST=1`): focus blocks and snoozes last
-    /// 5 s so the break popup can be tested without waiting 20 minutes.
-    dev_fast: bool,
-    /// Debug builds only (`TWENTY_DEV_BREAK_SECS=600`): breaks last this long,
-    /// so the popup stays up while it is being worked on.
-    dev_break: Option<Duration>,
     /// Snooze length.
     snooze: Duration,
 }
@@ -145,30 +139,20 @@ impl Timer {
             ends_at: None,
             paused_remaining: Duration::ZERO,
             last_tick: None,
-            dev_fast: false,
-            dev_break: None,
             snooze: SNOOZE,
         }
     }
 
     fn break_len(&self) -> Duration {
-        self.dev_break.unwrap_or_else(|| self.preset.break_len())
+        self.preset.break_len()
     }
 
     fn focus_len(&self) -> Duration {
-        if self.dev_fast {
-            Duration::from_secs(5)
-        } else {
-            self.preset.focus()
-        }
+        self.preset.focus()
     }
 
     fn snooze_len(&self) -> Duration {
-        if self.dev_fast {
-            Duration::from_secs(5)
-        } else {
-            self.snooze
-        }
+        self.snooze
     }
 
     /// How long the next snooze lasts (the Settings tab's snooze length).
@@ -365,16 +349,7 @@ impl Default for TimerState {
     fn default() -> Self {
         // `Instant` is monotonic. On Windows it keeps counting through sleep,
         // which is what makes the tick-gap sleep detection work.
-        #[allow(unused_mut)]
-        let mut timer = Timer::new();
-        #[cfg(debug_assertions)]
-        {
-            timer.dev_fast = std::env::var_os("TWENTY_DEV_FAST").is_some();
-            timer.dev_break = std::env::var("TWENTY_DEV_BREAK_SECS")
-                .ok()
-                .and_then(|s| s.parse().ok())
-                .map(Duration::from_secs);
-        }
+        let timer = Timer::new();
         let emitted = timer.snapshot(Instant::now());
         Self(Mutex::new(Controller { timer, emitted }))
     }
