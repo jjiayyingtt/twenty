@@ -134,6 +134,7 @@
   "bundle": {
     "active": true,
     "targets": "all",
+    "createUpdaterArtifacts": true,
     "shortDescription": "A 20-20-20 eye-care timer",
     "longDescription": "twenty is a small flip-clock for your desktop that reminds you to rest your eyes: every 20 minutes, look 20 feet away for 20 seconds.",
     "icon": [
@@ -152,6 +153,17 @@
       "wix": {
         "bannerPath": "branding/banner.bmp",
         "dialogImagePath": "branding/dialog.bmp"
+      }
+    }
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDMyOUU3NTcwQUMyMDQ5QTkKUldTcFNTQ3NjSFdlTXNDd05XME1HR1cxbzV4S0t1Q2VhMDRpMzY5YVQxQmFNQlFkdUhBZmx3NU4K",
+      "endpoints": [
+        "https://github.com/jjiayying/twenty/releases/latest/download/latest.json"
+      ],
+      "windows": {
+        "installMode": "passive"
       }
     }
   }

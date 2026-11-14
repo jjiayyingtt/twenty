@@ -1,6 +1,7 @@
 mod pinch;
 mod timer;
 mod tray;
+mod updates;
 mod windows;
 
 use tauri::{AppHandle, Manager, WindowEvent};
@@ -62,6 +63,8 @@ pub fn run() {
         })
         .plugin(tauri_plugin_autostart::Builder::new().build())
         .plugin(tauri_plugin_store::Builder::new().build())
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .manage(updates::UpdateState::default())
         .manage(timer::TimerState::default())
         .manage(windows::UiState::default())
         .manage(tray::TrayState::default())
@@ -78,6 +81,10 @@ pub fn run() {
             tray::create(app.handle())?;
             // The first launch opens the introduction.
             windows::intro::show_if_first_run(app.handle());
+            // Quiet update checks (release builds; a dev build is never
+            // published, so it has nothing to update to).
+            #[cfg(not(debug_assertions))]
+            updates::spawn(app.handle().clone());
 
             // Dev only: a normal window with sliders for tuning the flip.
             #[cfg(debug_assertions)]
@@ -121,6 +128,9 @@ pub fn run() {
             windows::panel::hide_panel,
             windows::intro::open_intro,
             windows::intro::close_intro,
+            updates::check_update,
+            updates::update_status,
+            updates::install_update,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

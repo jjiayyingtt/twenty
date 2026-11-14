@@ -6,6 +6,7 @@ import { emitTo, listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import { useTimer } from "../composables/useTimer";
+import { useUpdates } from "../composables/useUpdates";
 import { settings } from "../settings";
 import { easing, reducedMotion } from "../motion";
 import { PRESETS } from "../presets";
@@ -84,12 +85,19 @@ const presetItems = computed<Item[]>(() =>
   })),
 );
 
-const otherItems: Item[][] = [
-  [
-    { id: "settings", label: "Settings", run: () => invoke("open_panel") },
-  ],
-  [{ id: "quit", label: "Quit", run: () => invoke("quit") }],
-];
+// When a check has found an update: "Update to vX" beside Settings (it
+// downloads, installs and restarts).
+const updates = useUpdates();
+const settingsItems = computed<Item[]>(() => {
+  const s = updates.status.value;
+  const items: Item[] = [{ id: "settings", label: "Settings", run: () => invoke("open_panel") }];
+  if (s.state === "available") {
+    items.unshift({ id: "update", label: `Update to ${s.version}`, run: updates.install });
+  }
+  return items;
+});
+
+const quitItems: Item[] = [{ id: "quit", label: "Quit", run: () => invoke("quit") }];
 
 /** The widget is minimised (as of this open). */
 const widgetHidden = ref(false);
@@ -110,7 +118,8 @@ const groups = computed(() => [
   { items: settings.compactClock ? [startItem.value, resetItem.value] : [startItem.value] },
   { items: presetItems.value },
   { items: [compactItem.value, minimiseItem.value] },
-  ...otherItems.map((items) => ({ items })),
+  { items: settingsItems.value },
+  { items: quitItems },
 ]);
 
 /** Every item in order, for keyboard navigation. */

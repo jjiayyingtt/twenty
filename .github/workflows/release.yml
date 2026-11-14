@@ -1,0 +1,51 @@
+# Releases twenty: push a version tag (e.g. `git tag v0.2.0 && git push
+# origin v0.2.0`) and this builds the Windows installers, signs the update
+# with the update key, and publishes a GitHub release with the installers,
+# their signatures and `latest.json` (which the app's updater reads).
+#
+# The tag must match `version` in src-tauri/tauri.conf.json (v0.2.0 for
+# 0.2.0). Repo secrets: TAURI_SIGNING_PRIVATE_KEY (the key file's contents)
+# and TAURI_SIGNING_PRIVATE_KEY_PASSWORD.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: "src-tauri -> target"
+
+      - run: pnpm install --frozen-lockfile
+
+      - uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        with:
+          tagName: ${{ github.ref_name }}
+          releaseName: "twenty ${{ github.ref_name }}"
+          releaseBody: "Download twenty_*_x64-setup.exe below and run it. Already have twenty? It updates itself (Settings > About > Updates, or the menu)."
+          releaseDraft: false
+          prerelease: false

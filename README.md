@@ -117,7 +117,13 @@ window for adjusting the flip animation.
 
 ### Building the installer
 
-```sh
+Releases are built by GitHub (see [Releasing an update](#releasing-an-update)).
+To build locally, the update signing key has to be available, since every
+build also signs its update (PowerShell):
+
+```powershell
+$env:TAURI_SIGNING_PRIVATE_KEY = "$env:USERPROFILE\.tauri\twenty-updater.key"
+$env:TAURI_SIGNING_PRIVATE_KEY_PASSWORD = Get-Content "$env:USERPROFILE\.tauri\twenty-updater.password.txt"
 pnpm install
 pnpm tauri build
 ```
@@ -138,6 +144,32 @@ banner) are drawn in `src-tauri/branding/art.html`. After changing it:
 powershell -File src-tauri/branding/render.ps1    # PNG icon + installer BMPs
 pnpm tauri icon src-tauri/branding/icon.png       # every icon size
 ```
+
+### Releasing an update
+
+twenty updates itself from this repo's GitHub releases: it checks a little
+after launch and daily, and Settings → About → Updates checks on demand. When
+there's a newer version, the menu and About offer **Update to vX**, which
+downloads it, installs it and restarts. Updates are signed with the update
+key, and the app only installs what that key signed.
+
+To release:
+
+1. Raise `version` in `src-tauri/tauri.conf.json` (e.g. `0.2.0`), and commit.
+2. Tag that commit to match and push the tag:
+
+   ```sh
+   git tag v0.2.0
+   git push origin v0.2.0
+   ```
+
+GitHub Actions (`.github/workflows/release.yml`) then builds the installers,
+signs the update and publishes the release with `latest.json`.
+
+The key lives outside the repo, in `%USERPROFILE%\.tauri\`
+(`twenty-updater.key` and its password), and in the repo's secrets
+`TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`. **Back
+both files up:** without the key, installed copies can't be updated any more.
 
 ### Checks
 

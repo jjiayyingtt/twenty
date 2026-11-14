@@ -17,6 +17,7 @@ import GestureList from "../components/GestureList.vue";
 import Key from "../components/Key.vue";
 import Options from "../components/Options.vue";
 import { useTimer } from "../composables/useTimer";
+import { useUpdates } from "../composables/useUpdates";
 import { easing, reducedMotion } from "../motion";
 import { PRESETS } from "../presets";
 import {
@@ -127,6 +128,35 @@ onBeforeUnmount(() => clearTimeout(resetTimer));
 /** The app's version (tauri.conf.json), for About. */
 const version = ref("");
 getVersion().then((v) => (version.value = v), () => {});
+
+// Updates: Rust checks quietly after launch and daily; here you can check now,
+// and install when there's one (it downloads, installs and restarts).
+const updates = useUpdates();
+const updateNote = computed(() => {
+  const s = updates.status.value;
+  switch (s.state) {
+    case "checking":
+      return "Checking…";
+    case "upToDate":
+      return "Up to date";
+    case "available":
+      return `${s.version} is out`;
+    case "installing":
+      return "Installing…";
+    case "failed":
+      return "Couldn't check";
+    default:
+      return "";
+  }
+});
+const updateKey = computed(() => {
+  const s = updates.status.value;
+  return s.state === "available" ? `Update to ${s.version}` : "Check now";
+});
+function onUpdateKey() {
+  if (updates.status.value.state === "available") updates.install();
+  else updates.check();
+}
 
 // --- Window -------------------------------------------------------------------
 
@@ -408,6 +438,21 @@ onBeforeUnmount(() => {
             <div class="row">
               <span class="label">Version</span>
               <span class="about-value">{{ version ? `twenty ${version}` : "twenty" }}</span>
+            </div>
+            <!-- Updates: what the last check found, and one key to act on it. -->
+            <div class="row">
+              <span class="label">Updates</span>
+              <div class="control end">
+                <span class="about-value">{{ updateNote }}</span>
+                <div class="keyrow seg action">
+                  <Key
+                    :label="updateKey"
+                    show-label
+                    :disabled="updates.status.value.state === 'checking' || updates.status.value.state === 'installing'"
+                    @press="onUpdateKey"
+                  />
+                </div>
+              </div>
             </div>
             <div class="row">
               <span class="label">Privacy</span>

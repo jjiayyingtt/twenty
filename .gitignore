@@ -22,3 +22,8 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Update signing keys and their passwords never belong in the repo
+*.key
+*.key.pub
+*.password.txt
