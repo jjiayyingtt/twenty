@@ -257,7 +257,7 @@ onBeforeUnmount(() => {
                   :key="d.date"
                   class="day"
                   :class="{ today: i === stats.week.length - 1 }"
-                  :title="`${d.date}: ${d.status === 'hit' ? 'goal hit' : d.status === 'missed' ? 'goal missed' : 'not used'}`"
+                  v-tip="`${d.date}: ${d.status === 'hit' ? 'goal hit' : d.status === 'missed' ? 'goal missed' : 'not used'}`"
                 >
                   <span class="dot" :class="d.status"></span>
                   <span class="caption-text">{{ i === stats.week.length - 1 ? "Today" : d.weekday }}</span>
@@ -377,7 +377,7 @@ onBeforeUnmount(() => {
             </div>
 
             <div class="row">
-              <span class="label" title="Dim every screen while a break is up">Dim screen</span>
+              <span class="label" v-tip="'Dim every screen while a break is up'">Dim screen</span>
               <button
                 class="switch"
                 role="switch"
@@ -388,7 +388,7 @@ onBeforeUnmount(() => {
             </div>
 
             <div class="row">
-              <span class="label" title="What a click outside the break popup does. Block: the screen behind the popup can't be clicked until the break ends">Click outside</span>
+              <span class="label" v-tip="'Block: nothing behind the popup can be clicked until the break ends'">Click outside</span>
               <div class="keyrow seg control">
                 <Key
                   v-for="a in CLICK_OUTSIDE"

@@ -4,10 +4,12 @@ import "./styles/main.css";
 import "@fontsource/poppins/500.css";
 import { initAudio } from "./audio";
 import { initSettings } from "./settings";
+import { vTip } from "./tooltip";
 import Menu from "./windows/Menu.vue";
 import Overlay from "./windows/Overlay.vue";
 import Panel from "./windows/Panel.vue";
 import Popup from "./windows/Popup.vue";
+import Tip from "./windows/Tip.vue";
 import Widget from "./windows/Widget.vue";
 import { FLIP_TUNING_EVENT, flip, type FlipConfig } from "./motion";
 
@@ -33,6 +35,7 @@ if (import.meta.env.DEV && which === "dev") {
     menu: Menu,
     panel: Panel,
     overlay: Overlay,
+    tip: Tip,
   };
   const view = windows[which ?? ""] ?? Widget;
 
@@ -43,6 +46,6 @@ if (import.meta.env.DEV && which === "dev") {
     .finally(() => {
       // Audio is owned by the widget, which is always loaded.
       if (view === Widget) initAudio();
-      createApp(view).mount("#app");
+      createApp(view).directive("tip", vTip).mount("#app");
     });
 }

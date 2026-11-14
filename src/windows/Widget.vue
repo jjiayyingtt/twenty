@@ -241,6 +241,7 @@ const labelVisible = computed(
       ref="housing"
       class="housing plastic raised"
       :class="{ lifted }"
+      data-tip-avoid
       v-on="drag.housing"
       @contextmenu.prevent="openMenu"
     >
@@ -324,6 +325,8 @@ const labelVisible = computed(
   --u: calc(82.09vw / 220);
   /* The housing's height in units: 136, or 92 when compact. */
   --h: 136;
+  /* Tooltips scale with the widget. */
+  --tip-size: calc(var(--u) * 12);
   position: relative;
   display: flex;
   width: 100%;

@@ -77,6 +77,23 @@
         "minimizable": false
       },
       {
+        "label": "tip",
+        "title": "20-20-20 tip",
+        "url": "index.html?window=tip",
+        "width": 200,
+        "height": 40,
+        "visible": false,
+        "decorations": false,
+        "transparent": true,
+        "shadow": false,
+        "alwaysOnTop": true,
+        "skipTaskbar": true,
+        "focus": false,
+        "resizable": false,
+        "maximizable": false,
+        "minimizable": false
+      },
+      {
         "label": "menu",
         "title": "20-20-20 menu",
         "url": "index.html?window=menu",

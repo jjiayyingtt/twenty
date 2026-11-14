@@ -8,6 +8,7 @@
     "menu",
     "panel",
     "overlay",
+    "tip",
     "dev"
   ],
   "permissions": [

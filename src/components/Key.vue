@@ -52,7 +52,7 @@ function onClick(e: MouseEvent) {
     type="button"
     :aria-pressed="active"
     :aria-label="label"
-    :title="showLabel ? undefined : label"
+    v-tip="showLabel ? undefined : label"
     :disabled="disabled"
     @pointerdown="onPointerDown"
     @pointerup="onPointerUp"
