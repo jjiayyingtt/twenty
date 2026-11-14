@@ -8,7 +8,7 @@
 // store, which every window follows (see settings.ts).
 import { invoke } from "@tauri-apps/api/core";
 import { emit, listen, type UnlistenFn } from "@tauri-apps/api/event";
-import { getCurrentWindow, LogicalSize } from "@tauri-apps/api/window";
+import { currentMonitor, getCurrentWindow, LogicalSize } from "@tauri-apps/api/window";
 import { disable, enable, isEnabled } from "@tauri-apps/plugin-autostart";
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from "vue";
 import { EVENT_PREVIEW } from "../audio";
@@ -32,7 +32,7 @@ type Tab = "stats" | "settings";
 
 /** The panel's size at 100% Windows text size (CSS px). */
 const WIDTH = 420;
-const HEIGHT = 632;
+const HEIGHT = 672;
 
 const win = getCurrentWindow();
 const tab = ref<Tab>("stats");
@@ -152,7 +152,25 @@ function playOpen() {
   );
 }
 
+/** The tallest the panel may be: this share of the screen's work area. */
+const MAX_SCREEN_SHARE = 0.7;
+
+// Fixed size, scaled by the Windows text-size setting (which WebView2 applies
+// to the page) so the content fits; but never taller than 70% of the work
+// area of the screen it's on (the panes scroll instead).
+async function fitSize() {
+  const scale = await win.scaleFactor();
+  const textScale = devicePixelRatio / scale;
+  let height = HEIGHT * textScale;
+  const monitor = await currentMonitor();
+  if (monitor) {
+    height = Math.min(height, (monitor.workArea.size.height / monitor.scaleFactor) * MAX_SCREEN_SHARE);
+  }
+  await win.setSize(new LogicalSize(Math.round(WIDTH * textScale), Math.round(height)));
+}
+
 async function show(next: Tab) {
+  fitSize();
   tab.value = next;
   await refreshStats();
   readAutostart();
@@ -174,10 +192,7 @@ const unlisten: UnlistenFn[] = [];
 
 onMounted(async () => {
   window.addEventListener("keydown", onKey);
-  // Fixed size, scaled by the Windows text-size setting (which WebView2
-  // applies to the page) so the content always fits.
-  const textScale = devicePixelRatio / (await win.scaleFactor());
-  await win.setSize(new LogicalSize(Math.round(WIDTH * textScale), Math.round(HEIGHT * textScale)));
+  await fitSize();
 
   unlisten.push(
     await listen<Tab>("panel://open", (e) => show(e.payload)),
@@ -267,6 +282,7 @@ onBeforeUnmount(() => {
           </section>
 
           <section v-else key="settings" class="pane settings" role="tabpanel">
+            <h2 class="group">Timer</h2>
             <div class="row">
               <span class="label">Preset</span>
               <div class="control column">
@@ -315,8 +331,9 @@ onBeforeUnmount(() => {
               </div>
             </div>
 
+            <h2 class="group">Sound</h2>
             <div v-for="which in (['breakStartChime', 'breakEndChime'] as const)" :key="which" class="row">
-              <span class="label">{{ which === "breakStartChime" ? "Break-start chime" : "Break-end chime" }}</span>
+              <span class="label">{{ which === "breakStartChime" ? "Break start" : "Break end" }}</span>
               <div class="control inline">
                 <div class="keyrow seg">
                   <Key
@@ -351,31 +368,36 @@ onBeforeUnmount(() => {
                   @change="onVolume($event, true)"
                 />
                 <span class="value">{{ volume }}%</span>
+                <!-- Mute: pressed in while muted. -->
+                <div class="keyrow seg preview">
+                  <Key
+                    :label="settings.muted ? 'Unmute' : 'Mute'"
+                    :active="settings.muted"
+                    @press="setSetting('muted', !settings.muted)"
+                  >
+                    <svg v-if="settings.muted" viewBox="0 0 24 24">
+                      <path d="M5 9.5h3l4-3.5v12l-4-3.5H5zM15.5 9.5l5 5M20.5 9.5l-5 5" />
+                    </svg>
+                    <svg v-else viewBox="0 0 24 24">
+                      <path d="M5 9.5h3l4-3.5v12l-4-3.5H5zM15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11" />
+                    </svg>
+                  </Key>
+                </div>
               </div>
             </div>
 
             <div class="row">
-              <span class="label">Mute</span>
-              <button
-                class="switch"
-                role="switch"
-                :aria-checked="settings.muted"
-                aria-label="Mute"
-                @click="setSetting('muted', !settings.muted)"
-              ></button>
-            </div>
-
-            <div class="row">
-              <span class="label">Flip clack</span>
+              <span class="label">Flip sound</span>
               <button
                 class="switch"
                 role="switch"
                 :aria-checked="settings.flipClack"
-                aria-label="Flip clack"
+                aria-label="Flip sound"
                 @click="setSetting('flipClack', !settings.flipClack)"
               ></button>
             </div>
 
+            <h2 class="group">Breaks</h2>
             <div class="row">
               <span class="label" v-tip="'Dim every screen while a break is up'">Dim screen</span>
               <button
@@ -388,7 +410,7 @@ onBeforeUnmount(() => {
             </div>
 
             <div class="row">
-              <span class="label" v-tip="'Block: nothing behind the popup can be clicked until the break ends'">Click outside</span>
+              <span class="label" v-tip="'During a break. Block: nothing behind the popup can be clicked'">Click outside popup</span>
               <div class="keyrow seg control">
                 <Key
                   v-for="a in CLICK_OUTSIDE"
@@ -401,6 +423,7 @@ onBeforeUnmount(() => {
               </div>
             </div>
 
+            <h2 class="group">General</h2>
             <div class="row">
               <span class="label">Reduced motion</span>
               <button
@@ -424,7 +447,7 @@ onBeforeUnmount(() => {
             </div>
 
             <div class="row">
-              <span class="label">Widget position</span>
+              <span class="label">Clock position</span>
               <div class="keyrow seg action">
                 <Key label="Reset position" show-label @press="resetPosition" />
               </div>
@@ -642,21 +665,37 @@ onBeforeUnmount(() => {
 /* --- Settings ------------------------------------------------------------------------ */
 
 .settings {
-  padding-top: 8px;
+  padding-top: 4px;
 }
 
-/* A flat list: label left, control right, thin channel lines between. */
+/* A small muted heading over each group of rows. */
+.group {
+  margin: 12px 0 2px;
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.group:first-child {
+  margin-top: 4px;
+}
+
+/* A flat list: label left, control right, thin channel lines between rows
+   of a group. */
 .row {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  min-height: 40px;
-  padding: 5px 0;
+  min-height: 38px;
+  padding: 4px 0;
   border-bottom: 1px solid var(--channel);
 }
 
-.row:last-child {
+.row:last-child,
+.row:has(+ .group) {
   border-bottom: none;
 }
 
