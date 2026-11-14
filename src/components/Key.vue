@@ -60,6 +60,75 @@ function onClick(e: MouseEvent) {
     @click="onClick"
   >
     <slot />
-    <span v-if="showLabel" class="key-label">{{ label }}</span>
+    <!-- When the label changes (Reset all -> Confirm -> Done, Next -> Done),
+         it morphs: the old word lifts out with a soft blur, the new word's
+         letters rise in one after another. Not on first render. -->
+    <span v-if="showLabel" class="key-label" aria-hidden="true">
+      <Transition name="morph" mode="out-in" :duration="{ enter: 360, leave: 110 }">
+        <span :key="label" class="word">
+          <!-- A space alone in its box would collapse: a non-breaking one. -->
+          <span v-for="(ch, i) in label" :key="i" class="ch" :style="{ '--i': i }">{{
+            ch === " " ? " " : ch
+          }}</span>
+        </span>
+      </Transition>
+    </span>
   </button>
 </template>
+
+<style scoped>
+.word {
+  display: inline-flex;
+}
+
+/* Each letter on its own box, so it can move; trimmed to the letters as the
+   label is (see .key-label). */
+.ch {
+  display: inline-block;
+  text-box: trim-both cap alphabetic;
+}
+
+/* In: letter by letter, rising and sharpening, 18 ms apart. */
+.morph-enter-active .ch {
+  animation: rise-in 240ms var(--ease-settle) both;
+  animation-delay: calc(var(--i) * 18ms);
+}
+
+@keyframes rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(45%);
+    filter: blur(2px);
+  }
+}
+
+/* Out: the whole word at once, lifting and blurring away. */
+.morph-leave-active {
+  transition:
+    opacity 110ms linear,
+    transform 110ms var(--ease-exit),
+    filter 110ms linear;
+}
+
+.morph-leave-to {
+  opacity: 0;
+  transform: translateY(-35%);
+  filter: blur(2px);
+}
+
+/* Reduced motion: a plain fade. */
+:global(.reduced-motion) .morph-enter-active .ch {
+  animation-name: fade-in;
+}
+
+:global(.reduced-motion) .morph-leave-to {
+  transform: none;
+  filter: none;
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+</style>
