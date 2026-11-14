@@ -5,7 +5,7 @@
 // Not here: the preset (owned by the timer, which saves it), the widget's
 // position and size (Rust), and launch on startup (the autostart plugin).
 //
-// Old keys no longer used (goalHours, from the removed stats) are ignored.
+// Keys of removed settings are deleted from the file on launch (OBSOLETE).
 import { load, type Store } from "@tauri-apps/plugin-store";
 import { reactive } from "vue";
 
@@ -75,6 +75,9 @@ const valid: { [K in keyof Settings]: (v: unknown) => boolean } = {
 
 const isSetting = (key: string): key is keyof Settings => key in DEFAULTS;
 
+/** Settings that were removed: goalHours went with the stats. */
+const OBSOLETE = ["goalHours"];
+
 /** The live settings. Defaults until `initSettings` has read the store. */
 export const settings = reactive<Settings>({ ...DEFAULTS });
 
@@ -88,6 +91,9 @@ let store: Store | undefined;
 export async function initSettings() {
   store = await load(SETTINGS_FILE, { autoSave: false });
   let missing = false;
+  for (const key of OBSOLETE) {
+    if (await store.delete(key)) missing = true;
+  }
   for (const key of Object.keys(DEFAULTS) as (keyof Settings)[]) {
     const value = await store.get(key);
     if (value === undefined) {
@@ -97,6 +103,7 @@ export async function initSettings() {
       (settings as Record<string, unknown>)[key] = value;
     }
   }
+  // Saved if a default was added or an obsolete key removed.
   if (missing) await store.save();
 
   await store.onChange((key, value) => {
