@@ -93,7 +93,7 @@ const sizeItems = computed<Item[]>(() =>
   (["s", "m", "l"] as const).map((s) => ({
     id: `size-${s}`,
     label: s.toUpperCase(),
-    // A size set with the grip or Ctrl+scroll may match none of them.
+    // A size set by dragging an edge may match none of them.
     checked: Math.round(widgetWidth.value) === SIZE_WIDTHS[s],
     run: () => invoke("set_widget_size", { size: s }),
   })),

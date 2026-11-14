@@ -96,7 +96,6 @@ pub fn run() {
             windows::set_widget_hidden,
             windows::minimise_to_tray,
             windows::widget_anchor,
-            windows::scale_widget,
             windows::grip_resize,
             windows::drag_widget,
             windows::move_widget,

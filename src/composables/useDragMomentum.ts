@@ -1,6 +1,5 @@
 // Dragging the widget: click vs drag, a glide with friction on release, then
-// a spring to the nearest screen edge. Also resizing from any edge or corner,
-// and Ctrl+scroll.
+// a spring to the nearest screen edge. Also resizing from any edge or corner.
 //
 // One requestAnimationFrame loop drives everything and calls one Rust command
 // per frame. Rust does the placing, in physical pixels: it knows which
@@ -23,9 +22,6 @@ const GLIDE_MIN_SPEED = 60;
 const SPRING_STEP_S = 0.004;
 const SETTLED_PX = 0.5;
 const SETTLED_SPEED = 20;
-/** Ctrl+scroll: wheel delta per resize step, and the pause before saving. */
-const WHEEL_NOTCH = 100;
-const WHEEL_SAVE_DELAY_MS = 400;
 
 type Point = [number, number];
 /** An edge or corner of the widget (compass points). */
@@ -236,29 +232,13 @@ export function useDragMomentum(onClick: () => void) {
 
   // --- Ctrl+scroll -----------------------------------------------------------------------
 
-  let wheel = 0;
-  let saveTimer: ReturnType<typeof setTimeout> | undefined;
-
+  // Ctrl+scroll does nothing (it used to resize; removed at the user's
+  // request). It is still swallowed, or the webview would zoom its page.
   function onWheel(e: WheelEvent) {
-    if (!e.ctrlKey) return;
-    // Also keeps the webview from zooming.
-    e.preventDefault();
-    if (phase !== "idle") return;
-    wheel += e.deltaMode === WheelEvent.DOM_DELTA_LINE ? e.deltaY * 33 : e.deltaY;
-    // One step per notch; a smooth wheel or touchpad adds up to notches.
-    if (Math.abs(wheel) < WHEEL_NOTCH / 2) return;
-    const steps = Math.max(1, Math.round(Math.abs(wheel) / WHEEL_NOTCH));
-    // Scrolling up makes it bigger.
-    invoke("scale_widget", { steps: wheel < 0 ? steps : -steps });
-    wheel = 0;
-    clearTimeout(saveTimer);
-    saveTimer = setTimeout(() => invoke("widget_settled"), WHEEL_SAVE_DELAY_MS);
+    if (e.ctrlKey) e.preventDefault();
   }
 
-  onBeforeUnmount(() => {
-    stopLoop();
-    clearTimeout(saveTimer);
-  });
+  onBeforeUnmount(stopLoop);
 
   return {
     lifted,

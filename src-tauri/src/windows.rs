@@ -483,9 +483,6 @@ fn show_overlay(app: &AppHandle) {
 const MIN_WIDTH: f64 = 140.0;
 const MAX_WIDTH: f64 = 320.0;
 const DEFAULT_WIDTH: f64 = 220.0;
-/// Housing width change per Ctrl+scroll notch.
-// SPEC-GAP: the spec doesn't give a step; 10 px is 18 notches end to end.
-const SCROLL_STEP: f64 = 10.0;
 
 const STORE_FILE: &str = "settings.json";
 const STORE_KEY: &str = "widget";
@@ -879,8 +876,8 @@ pub fn grip_resize(app: AppHandle, handle: Option<Handle>) -> Option<f64> {
 
 /// Resizes the widget around its centre, then keeps it on the edge it was on
 /// (and inside the work area).
-// SPEC-GAP: the spec doesn't say which point stays put for S / M / L or
-// Ctrl+scroll. The centre does, then the widget re-snaps to its nearest edge.
+// SPEC-GAP: the spec doesn't say which point stays put for S / M / L. The
+// centre does, then the widget re-snaps to its nearest edge.
 fn resize_in_place(app: &AppHandle, width: f64) {
     let Some(window) = widget(app) else {
         return;
@@ -1084,13 +1081,6 @@ pub fn set_widget_hidden(app: AppHandle, hidden: bool, animate: Option<bool>) {
     });
 }
 
-/// Ctrl+scroll: `steps` notches bigger (positive) or smaller. The widget
-/// saves once the scrolling stops (`widget_settled`).
-#[tauri::command]
-pub fn scale_widget(app: AppHandle, steps: i32) {
-    let width = widget_width(&app) + steps as f64 * SCROLL_STEP;
-    resize_in_place(&app, width);
-}
 
 /// Puts the widget in the default corner: bottom-right of the primary
 /// monitor's work area.

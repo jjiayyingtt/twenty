@@ -92,11 +92,13 @@ const changedTo = ref<Preset | null>(null);
 const currentIndex = computed(() =>
   PRESETS.findIndex((p) => p.id === (changedTo.value ?? snapshot.value?.preset ?? "classic")),
 );
+/** The preset the Preset key shows (updates at once on a change). */
+const shownPreset = computed(() => PRESETS[Math.max(currentIndex.value, 0)]);
 
 // The middle key is the Preset key while Idle. Once the clock has started it
 // becomes the Reset key, so pressing or scrolling it for a preset is blocked
-// (Paused can still change preset from the menu); so is scrolling past the
-// first or last preset.
+// (Paused can still change preset from the menu). Scrolling wraps round at
+// either end.
 const presetMode = computed(() => state.value === "idle");
 const canChangePreset = presetMode;
 
@@ -115,7 +117,7 @@ let wiggleAnim: Animation | undefined;
 
 /** Blocked: the Preset key's icon wiggles +-4deg, 2 cycles; nothing changes. */
 function blocked() {
-  const icon = (presetKey.value?.$el as HTMLElement | undefined)?.querySelector("svg");
+  const icon = (presetKey.value?.$el as HTMLElement | undefined)?.querySelector(".preset-mins, svg");
   if (!icon) return;
   wiggleAnim?.cancel();
   const w = wiggle.angle;
@@ -136,8 +138,9 @@ function onMiddleKey() {
 // break, so the Reset key is shown but disabled.
 const resetDisabled = computed(() => state.value === "break" || state.value === "rested");
 
-// Scroll over the Preset key: one preset per notch, up = longer. Ctrl+scroll
-// is left alone so it reaches the widget's resize.
+// Scroll over the Preset key: one preset per notch, up = longer, wrapping
+// round at either end (endless). Ctrl+scroll
+// is left to the widget, which swallows it (so the page never zooms).
 const WHEEL_NOTCH = 100;
 let wheel = 0;
 function onPresetWheel(e: WheelEvent) {
@@ -149,10 +152,10 @@ function onPresetWheel(e: WheelEvent) {
   const notches = Math.max(1, Math.round(Math.abs(wheel) / WHEEL_NOTCH));
   const step = wheel < 0 ? 1 : -1;
   wheel = 0;
+  if (!canChangePreset.value) return blocked();
   for (let i = 0; i < notches; i++) {
-    const next = currentIndex.value + step;
-    if (!canChangePreset.value || next < 0 || next >= PRESETS.length) return blocked();
-    changePreset(next);
+    // Endless: past the last preset it wraps to the first, and back.
+    changePreset((currentIndex.value + step + PRESETS.length) % PRESETS.length);
   }
 }
 
@@ -427,8 +430,8 @@ const labelVisible = computed(
 </script>
 
 <template>
-  <!-- Ctrl+scroll anywhere on the widget resizes it. (A touchpad pinch,
-       read by Rust, switches normal / compact / minimised.) -->
+  <!-- Ctrl+scroll is swallowed (the page never zooms). A touchpad pinch,
+       read by Rust, switches normal / compact / minimised. -->
   <div
     class="root"
     :class="{ compact: settings.compactClock, live }"
@@ -488,15 +491,14 @@ const labelVisible = computed(
         <!-- Preset while Idle; Reset once the clock has started. -->
         <Key
           ref="presetKey"
-          :label="presetMode ? 'Next preset (or scroll)' : 'Reset'"
+          :label="presetMode ? `${shownPreset.label} preset · press or scroll to change` : 'Reset'"
           :disabled="!presetMode && resetDisabled"
           @press="onMiddleKey"
           @wheel="onPresetWheel"
         >
-          <!-- Preset: a clockwise arrow. Reset: counter-clockwise, back. -->
-          <svg v-if="presetMode" viewBox="0 0 24 24">
-            <path d="M18.5 12a6.5 6.5 0 1 1-1.9-4.6M17.5 4v3.9h-3.9" />
-          </svg>
+          <!-- Preset: the current preset's focus minutes ("20m"), which a
+               press steps on. Reset: a counter-clockwise arrow, back. -->
+          <span v-if="presetMode" class="preset-mins">{{ shownPreset.minutes }}m</span>
           <svg v-else viewBox="0 0 24 24">
             <path d="M5.5 12a6.5 6.5 0 1 0 1.9-4.6M6.5 4v3.9h3.9" />
           </svg>
@@ -667,6 +669,17 @@ const labelVisible = computed(
   top: calc(var(--u) * 92);
   width: calc(var(--u) * 208);
   height: calc(var(--u) * 38);
+}
+
+/* The Preset key's label: the current preset's minutes, in place of an icon,
+   the same colour as the icons (it lights up on hover with them). */
+.preset-mins {
+  display: inline-block;
+  font-size: calc(var(--u) * 10.5);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  letter-spacing: 0.02em;
 }
 
 /* The Menu key's dots: a little heavier than the 1.5 px lines so they read as
