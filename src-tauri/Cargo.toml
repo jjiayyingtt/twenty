@@ -1,7 +1,7 @@
 [package]
 name = "twenty"
 version = "0.1.0"
-description = "20-20-20 eye-care timer"
+description = "twenty: a 20-20-20 eye-care timer"
 authors = ["you"]
 edition = "2024"
 

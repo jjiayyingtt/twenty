@@ -13,7 +13,7 @@
     "windows": [
       {
         "label": "widget",
-        "title": "20-20-20",
+        "title": "twenty",
         "width": 268,
         "height": 184,
         "visible": false,
@@ -29,7 +29,7 @@
       },
       {
         "label": "popup",
-        "title": "20-20-20 break",
+        "title": "twenty break",
         "url": "index.html?window=popup",
         "width": 293,
         "height": 186,
@@ -46,7 +46,7 @@
       },
       {
         "label": "panel",
-        "title": "20-20-20",
+        "title": "twenty",
         "url": "index.html?window=panel",
         "width": 420,
         "height": 600,
@@ -61,7 +61,7 @@
       },
       {
         "label": "overlay",
-        "title": "20-20-20 dim",
+        "title": "twenty dim",
         "url": "index.html?window=overlay",
         "width": 800,
         "height": 600,
@@ -78,7 +78,7 @@
       },
       {
         "label": "tip",
-        "title": "20-20-20 tip",
+        "title": "twenty tip",
         "url": "index.html?window=tip",
         "width": 200,
         "height": 40,
@@ -95,7 +95,7 @@
       },
       {
         "label": "menu",
-        "title": "20-20-20 menu",
+        "title": "twenty menu",
         "url": "index.html?window=menu",
         "width": 240,
         "height": 420,
