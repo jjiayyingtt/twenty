@@ -42,6 +42,12 @@ pub fn run() {
     // tauri.conf.json, so all are created at launch; all but the widget start
     // hidden, and are shown and hidden rather than recreated.
     tauri::Builder::default()
+        // Only one twenty at a time: starting it again quits the new copy at
+        // once and brings the running clock back into view. Registered first,
+        // so the second copy stops before anything else starts.
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            windows::widget::bring_back(app);
+        }))
         // Alt+F4 (or any close request) hides a window instead of destroying
         // it; the widget ignores it. Quit is in the menu.
         .on_window_event(|window, event| {

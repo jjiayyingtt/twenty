@@ -501,6 +501,22 @@ fn slide(window: &WebviewWindow, x: i32, from: i32, to: i32) {
 static WIDGET_HIDDEN: AtomicBool = AtomicBool::new(false);
 
 /// Whether the widget is minimised.
+/// Starting twenty while it's already running (the second copy quits at
+/// once): bring the clock back into view. A minimised clock flies out of the
+/// tray, as Show clock does (it just appears with Reduced motion on).
+pub(crate) fn bring_back(app: &AppHandle) {
+    if !is_hidden() {
+        return;
+    }
+    let reduced = app
+        .store(STORE_FILE)
+        .ok()
+        .and_then(|store| store.get("reducedMotion"))
+        .and_then(|v| v.as_bool())
+        .unwrap_or(false);
+    set_widget_hidden(app.clone(), false, Some(!reduced));
+}
+
 pub(super) fn is_hidden() -> bool {
     WIDGET_HIDDEN.load(Ordering::Relaxed)
 }
