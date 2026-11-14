@@ -79,7 +79,7 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
    bottom. The 293 x 186 window adds 24 px on each side for the shadow and the
    8 px rise.
 
-   The card is about 1.3x the widget's at size M (same radii): housing corner
+   The card is about 1.3x the widget's at its default size (same radii): housing corner
    radius 20 with 6 between parts, a 135 x 102 well (radius 14 = 20 - 6,
    concentric with the housing's corner) holding a 127 x 94 card (radius 10).
    Beside it, a 92 x 102 stack of two keys, its top-right corner concentric

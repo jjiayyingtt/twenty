@@ -40,13 +40,10 @@ export function useTimer() {
 
   return {
     snapshot,
-    start: () => invoke<Snapshot>("start"),
     /** Start when idle, pause when focusing, resume when paused. */
     toggle: () => invoke<Snapshot>("toggle"),
-    /** Back to Idle from a started block (discarded, no credit). */
+    /** Back to Idle from a started block (discarded). */
     reset: () => invoke<Snapshot>("reset"),
-    pause: () => invoke<Snapshot>("pause"),
-    resume: () => invoke<Snapshot>("resume"),
     skipBreak: () => invoke<Snapshot>("skip_break"),
     snoozeBreak: () => invoke<Snapshot>("snooze_break"),
     setPreset: (preset: Preset) => invoke<Snapshot>("set_preset", { preset }),

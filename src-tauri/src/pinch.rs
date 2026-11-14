@@ -21,6 +21,7 @@
 #![allow(unsafe_op_in_unsafe_fn)]
 
 use std::cell::RefCell;
+use std::collections::hash_map::Entry;
 use std::collections::HashMap;
 use std::ffi::c_void;
 use std::sync::OnceLock;
@@ -29,8 +30,10 @@ use std::time::{Duration, Instant};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
 
+use crate::windows::win32::{Hwnd, Win};
+use crate::windows::WIDGET;
+
 const EVENT_PINCH: &str = "widget://pinch";
-const WIDGET: &str = "widget";
 
 /// Ratio changes smaller than this aren't sent (a resting hand jitters).
 const MIN_CHANGE: f64 = 0.005;
@@ -60,8 +63,7 @@ pub fn spawn(app: AppHandle) {
 }
 
 // --- Win32 and HID ------------------------------------------------------------
-
-type Hwnd = *mut c_void;
+// (The window calls shared with the other windows are in `windows::win32`.)
 
 const WM_INPUT: u32 = 0x00FF;
 const HWND_MESSAGE: isize = -3;
@@ -120,14 +122,6 @@ struct RawInputHeader {
     size: u32,
     device: *mut c_void,
     wparam: usize,
-}
-
-#[repr(C)]
-struct WinRect {
-    left: i32,
-    top: i32,
-    right: i32,
-    bottom: i32,
 }
 
 #[repr(C)]
@@ -206,8 +200,6 @@ unsafe extern "system" {
     fn RegisterRawInputDevices(devices: *const RawInputDevice, count: u32, size: u32) -> i32;
     fn GetRawInputData(input: isize, command: u32, data: *mut c_void, size: *mut u32, header: u32) -> u32;
     fn GetRawInputDeviceInfoW(device: *mut c_void, command: u32, data: *mut c_void, size: *mut u32) -> u32;
-    fn GetWindowRect(hwnd: Hwnd, rect: *mut WinRect) -> i32;
-    fn IsWindowVisible(hwnd: Hwnd) -> i32;
 }
 
 #[link(name = "kernel32")]
@@ -367,14 +359,14 @@ unsafe fn on_input(handle: isize) {
 
     STATE.with(|state| {
         let mut state = state.borrow_mut();
-        if !state.devices.contains_key(&device_key) {
+        if let Entry::Vacant(slot) = state.devices.entry(device_key) {
             let device = load_device(device_handle);
             #[cfg(debug_assertions)]
             eprintln!(
                 "[pinch] touchpad: {}",
                 device.as_ref().map_or("unreadable".into(), |d| format!("{} finger slots", d.fingers.len()))
             );
-            state.devices.insert(device_key, device);
+            slot.insert(device);
         }
         let now = Instant::now();
         for i in 0..report_count {
@@ -531,23 +523,11 @@ fn pointer_over_widget() -> bool {
     let (Some(window), Ok(cursor)) = (app.get_webview_window(WIDGET), app.cursor_position()) else {
         return false;
     };
-    let Ok(hwnd) = window.hwnd() else {
+    let Some(win) = Win::of(&window) else {
         return false;
     };
-    let hwnd = hwnd.0 as Hwnd;
-    let mut rect = WinRect {
-        left: 0,
-        top: 0,
-        right: 0,
-        bottom: 0,
-    };
     let (x, y) = (cursor.x.round() as i32, cursor.y.round() as i32);
-    unsafe {
-        IsWindowVisible(hwnd) != 0
-            && GetWindowRect(hwnd, &mut rect) != 0
-            && (rect.left..rect.right).contains(&x)
-            && (rect.top..rect.bottom).contains(&y)
-    }
+    win.is_visible() && win.rect().is_some_and(|rect| rect.contains(x, y))
 }
 
 #[cfg(test)]
@@ -573,8 +553,10 @@ mod tests {
 
     /// Two fingers put down over the widget, `start` apart.
     fn started(start: f64) -> State {
-        let mut state = State::default();
-        state.contacts = contacts(&[[0.0, 0.0], [start, 0.0]]);
+        let mut state = State {
+            contacts: contacts(&[[0.0, 0.0], [start, 0.0]]),
+            ..State::default()
+        };
         assert_eq!(follow(&mut state, || true), Some(Pinch::Start));
         state
     }
@@ -609,8 +591,10 @@ mod tests {
 
     #[test]
     fn only_over_the_widget() {
-        let mut state = State::default();
-        state.contacts = contacts(&[[0.0, 0.0], [40.0, 0.0]]);
+        let mut state = State {
+            contacts: contacts(&[[0.0, 0.0], [40.0, 0.0]]),
+            ..State::default()
+        };
         assert_eq!(follow(&mut state, || false), None);
         assert!(state.gesture.is_none());
     }

@@ -31,8 +31,6 @@ type Phase = "idle" | "pressed" | "dragging" | "resizing" | "gliding" | "snappin
 export function useDragMomentum(onClick: () => void) {
   /** The widget is held (for the pickup / drop motion). */
   const lifted = ref(false);
-  /** An edge or corner is held for resizing. */
-  const resizing = ref(false);
 
   let phase: Phase = "idle";
   let pressedAt = { x: 0, y: 0 };
@@ -217,7 +215,6 @@ export function useDragMomentum(onClick: () => void) {
     catchIt();
     (e.currentTarget as Element).setPointerCapture(e.pointerId);
     phase = "resizing";
-    resizing.value = true;
     invoke("grip_resize", { handle });
     run();
   }
@@ -225,7 +222,6 @@ export function useDragMomentum(onClick: () => void) {
   function onGripUp(e: PointerEvent) {
     e.stopPropagation();
     if (phase !== "resizing") return;
-    resizing.value = false;
     // Back onto the nearest edge, which also saves it.
     startSnap([0, 0]);
   }
@@ -242,7 +238,6 @@ export function useDragMomentum(onClick: () => void) {
 
   return {
     lifted,
-    resizing,
     // Event name -> handler, for `v-on="..."`.
     housing: {
       pointerdown: onPointerDown,

@@ -12,7 +12,7 @@ use tauri::{AppHandle, Emitter, Manager};
 
 use tauri_plugin_store::StoreExt;
 
-use crate::{tray, windows};
+use crate::{tray, windows, SETTINGS_FILE};
 
 const TICK_INTERVAL: Duration = Duration::from_millis(250);
 /// The default snooze; the Settings tab can choose another.
@@ -453,11 +453,6 @@ pub fn snapshot(app: &AppHandle) -> Snapshot {
 }
 
 #[tauri::command]
-pub fn start(app: AppHandle) -> Snapshot {
-    apply(&app, Timer::start)
-}
-
-#[tauri::command]
 pub fn toggle(app: AppHandle) -> Snapshot {
     apply(&app, Timer::toggle)
 }
@@ -465,16 +460,6 @@ pub fn toggle(app: AppHandle) -> Snapshot {
 #[tauri::command]
 pub fn reset(app: AppHandle) -> Snapshot {
     apply(&app, Timer::reset)
-}
-
-#[tauri::command]
-pub fn pause(app: AppHandle) -> Snapshot {
-    apply(&app, Timer::pause)
-}
-
-#[tauri::command]
-pub fn resume(app: AppHandle) -> Snapshot {
-    apply(&app, Timer::resume)
 }
 
 #[tauri::command]
@@ -492,9 +477,8 @@ pub fn snooze_break(app: AppHandle) -> Snapshot {
     })
 }
 
-/// Where the chosen preset is kept between launches (the Settings tab's
-/// preset; the knob, menu and Settings all change the same one).
-const SETTINGS_FILE: &str = "settings.json";
+// The chosen preset is kept between launches in the settings store (the
+// Preset key, the menu and Settings all change the same one).
 const KEY_PRESET: &str = "preset";
 const KEY_SNOOZE_MINUTES: &str = "snoozeMinutes";
 
@@ -512,11 +496,11 @@ fn snooze_minutes(app: &AppHandle) -> u64 {
 pub fn set_preset(app: AppHandle, preset: Preset) -> Snapshot {
     let snap = apply(&app, |timer, _now| timer.set_preset(preset));
     // Only saved if the timer accepted it (Idle or Paused).
-    if snap.preset == preset {
-        if let (Ok(store), Ok(value)) = (app.store(SETTINGS_FILE), serde_json::to_value(preset)) {
-            store.set(KEY_PRESET, value);
-            let _ = store.save();
-        }
+    if snap.preset == preset
+        && let (Ok(store), Ok(value)) = (app.store(SETTINGS_FILE), serde_json::to_value(preset))
+    {
+        store.set(KEY_PRESET, value);
+        let _ = store.save();
     }
     snap
 }

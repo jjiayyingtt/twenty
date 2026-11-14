@@ -3,20 +3,20 @@
 // display well ([MM] [SS], state glyph on the hinge) and a row of three keys
 // (Start/Pause · Preset · Menu). The preset label shows below it.
 //
-// Geometry, in housing units (`--u`; the housing is 220 x 136 at size M):
+// Geometry, in housing units (`--u`; the housing is 220 units wide, which is
+// 220 px at the default size):
 //   housing    220 x 136, corner radius 20, gap 6 between all parts
 //   well       208 x 80 at (6, 6), radius 14 (= 20 - 6: concentric)
 //   cards      inside the well, 4 in from its edge, 4 apart, radius 10
 //   keys       208 x 38 at (6, 92), bottom radius 14 (concentric)
-// The window adds 24 units of shadow padding on every side (268 x 184 at M).
-// Compact (from the menu): no key row, so the housing is 220 x 92 (the well
-// plus 6 all round) and the window 268 x 140. Click the face to start/pause;
-// everything else is in the right-click menu.
+// The window adds 24 units of shadow padding on every side (268 x 184).
+// Compact: no key row, so the housing is 220 x 92 (the well plus 6 all round)
+// and the window 268 x 140. Click the face to start/pause; everything else is
+// in the right-click menu.
 // Everything is in `--u`, derived from the window width, so it all scales
 // together. Not px: WebView2 enlarges px by the Windows text-size setting,
 // which would push the housing past the window's edges.
 import { invoke } from "@tauri-apps/api/core";
-import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { clack } from "../audio";
@@ -25,9 +25,10 @@ import Key from "../components/Key.vue";
 import { useDragMomentum, type Handle } from "../composables/useDragMomentum";
 import { usePresetWind } from "../composables/usePresetWind";
 import { useTimer, type Preset } from "../composables/useTimer";
-import { flip, presetLabel, reducedMotion, wiggle } from "../motion";
+import { useWidgetMode } from "../composables/useWidgetMode";
+import { flip, presetLabel, wiggle } from "../motion";
 import { PRESETS, presetById } from "../presets";
-import { setSetting, settings } from "../settings";
+import { settings } from "../settings";
 
 const { snapshot, toggle, setPreset, reset } = useTimer();
 
@@ -85,7 +86,6 @@ const shownPreset = computed(() => PRESETS[Math.max(currentIndex.value, 0)]);
 // (Paused can still change preset from the menu). Scrolling wraps round at
 // either end.
 const presetMode = computed(() => state.value === "idle");
-const canChangePreset = presetMode;
 
 /** Changes the preset, with the wind on the minutes card. */
 function changePreset(index: number) {
@@ -124,8 +124,8 @@ function onMiddleKey() {
 const resetDisabled = computed(() => state.value === "break" || state.value === "rested");
 
 // Scroll over the Preset key: one preset per notch, up = longer, wrapping
-// round at either end (endless). Ctrl+scroll
-// is left to the widget, which swallows it (so the page never zooms).
+// round at either end (endless). Ctrl+scroll is left to the widget, which
+// swallows it (so the page never zooms).
 const WHEEL_NOTCH = 100;
 let wheel = 0;
 function onPresetWheel(e: WheelEvent) {
@@ -137,7 +137,7 @@ function onPresetWheel(e: WheelEvent) {
   const notches = Math.max(1, Math.round(Math.abs(wheel) / WHEEL_NOTCH));
   const step = wheel < 0 ? 1 : -1;
   wheel = 0;
-  if (!canChangePreset.value) return blocked();
+  if (!presetMode.value) return blocked();
   for (let i = 0; i < notches; i++) {
     // Endless: past the last preset it wraps to the first, and back.
     changePreset((currentIndex.value + step + PRESETS.length) % PRESETS.length);
@@ -173,203 +173,9 @@ const startDisabled = computed(
 // Right-click or the Menu key: the context menu, at the cursor.
 const openMenu = () => invoke("open_menu");
 
-// --- Normal / compact / minimised ---------------------------------------------------
-//
-// The widget owns these changes (the menu asks it), so each one animates:
-//   normal -> compact   the housing shrinks to the display and the keys fade,
-//                       then the window shrinks
-//   compact -> normal   the window grows, then the housing and keys grow in
-//   minimise            the housing shrinks and fades, then the window hides
-//   shown again         it grows and fades back in
-// While the height changes, the housing sits against the screen edge the
-// widget is docked to (Rust keeps that edge in place), so nothing jumps.
-//
-// A touchpad pinch over the widget (Rust reads the touchpad: pinch.rs) drives
-// the same change live: the housing follows the fingers, and on release it
-// commits if the pinch went past the threshold, or springs back if not (so it
-// can be cancelled by reversing or just letting go). Pinch in: normal ->
-// compact -> minimised; pinch out: compact -> normal. A minimised widget is
-// hidden, so it comes back from the tray menu (Show clock).
-// SPEC-GAP: not in the spec; added at the user's request.
+// --- Normal / compact / minimised (menu, pinch): see useWidgetMode --------------------
 
-/** Pinch thresholds, as a ratio of the starting finger distance. */
-const PINCH_IN = 0.75;
-const PINCH_OUT = 1 / 0.75;
-/** Changes smaller than this show nothing (a two-finger scroll wobbles). */
-const DEAD = 0.03;
-/** The housing's height in units, normal and compact (the CSS --h). */
-const H_NORMAL = 136;
-const H_COMPACT = 92;
-/** How long a commit or spring-back takes (as the CSS transitions). */
-const MODE_MS = 220;
-
-type Anchor = "top" | "bottom" | "center";
-const anchor = ref<Anchor>("center");
-/** Following the fingers: no transitions, the housing tracks them exactly. */
-const live = ref(false);
-/** A change is animating: pinches and requests wait for it. */
-let busy = false;
-
-// The transition's state. Null / 1: as the mode says.
-const previewH = ref<number | null>(null);
-const housingScale = ref(1);
-const housingOpacity = ref(1);
-const keysOpacity = ref(1);
-
-const rootStyle = computed(() => (previewH.value === null ? {} : { "--h": previewH.value }));
-const housingStyle = computed(() => ({
-  ...(housingScale.value !== 1 && { transform: `scale(${housingScale.value})` }),
-  ...(housingOpacity.value !== 1 && { opacity: housingOpacity.value }),
-}));
-
-const wait = (ms: number) => new Promise((r) => setTimeout(r, reducedMotion.value ? 0 : ms));
-const frame = () => new Promise((r) => requestAnimationFrame(() => r(null)));
-
-async function readAnchor() {
-  anchor.value = await invoke<Anchor>("widget_anchor").catch(() => "center" as Anchor);
-}
-
-function resetPreview() {
-  previewH.value = null;
-  housingScale.value = 1;
-  housingOpacity.value = 1;
-  keysOpacity.value = 1;
-}
-
-/** Compact on or off. `collapsed`: the housing is already at compact height. */
-async function setCompact(on: boolean, collapsed = false) {
-  if (busy || on === settings.compactClock) return resetPreview();
-  busy = true;
-  try {
-    await readAnchor();
-    if (on) {
-      if (!collapsed) {
-        previewH.value = H_COMPACT;
-        keysOpacity.value = 0;
-        await wait(MODE_MS);
-      }
-      await setSetting("compactClock", true);
-      resetPreview();
-      await invoke("set_widget_compact", { compact: true });
-    } else {
-      // Room first, then grow into it from the compact height.
-      await invoke("set_widget_compact", { compact: false });
-      previewH.value = H_COMPACT;
-      keysOpacity.value = 0;
-      housingScale.value = 1;
-      await setSetting("compactClock", false);
-      await frame();
-      await frame();
-      resetPreview();
-      await wait(MODE_MS);
-    }
-  } finally {
-    busy = false;
-  }
-}
-
-/** Sucked into the tray: as long as Rust's flight of the window (FLY). */
-const FLY_MS = 300;
-let flyAnim: Animation | undefined;
-
-/** Minimise: the window flies into the tray icon (Rust) while the housing
- *  shrinks away to a point and fades, both accelerating; then it hides. With
- *  reduced motion it just fades. */
-async function minimise() {
-  if (busy || !housing.value) return;
-  busy = true;
-  live.value = false;
-  const animate = !reducedMotion.value;
-  // From wherever a pinch left it.
-  const from = getComputedStyle(housing.value);
-  flyAnim?.cancel();
-  flyAnim = housing.value.animate(
-    [
-      { transform: from.transform === "none" ? "none" : from.transform, opacity: from.opacity },
-      { transform: animate ? "scale(0.1)" : "none", opacity: 0 },
-    ],
-    // Ease-in: slow to leave, fast into the tray.
-    { duration: animate ? FLY_MS : MODE_MS, easing: "cubic-bezier(0.55, 0, 0.9, 0.4)", fill: "forwards" },
-  );
-  await invoke("minimise_to_tray", { animate });
-  // Stays shrunk and faded while hidden (the animation's fill), so showing it
-  // never flashes a stale frame; `onShown` brings it back.
-  resetPreview();
-  setTimeout(() => (busy = false), animate ? FLY_MS : MODE_MS);
-}
-
-/** Shown again (Show clock): out of the tray, growing back, decelerating. */
-function onShown() {
-  live.value = false;
-  resetPreview();
-  if (!housing.value) return;
-  flyAnim?.cancel();
-  const animate = !reducedMotion.value;
-  flyAnim = housing.value.animate(
-    [
-      { transform: animate ? "scale(0.1)" : "none", opacity: 0 },
-      { transform: "none", opacity: 1 },
-    ],
-    { duration: animate ? FLY_MS : MODE_MS, easing: "cubic-bezier(0.1, 0.6, 0.45, 1)" },
-  );
-}
-
-// --- The pinch ---
-
-const clamp01 = (v: number) => Math.min(Math.max(v, 0), 1);
-/** How far toward a commit the fingers are: 0 nothing, 1 at the threshold. */
-const towardIn = (r: number) => clamp01((1 - DEAD - r) / (1 - DEAD - PINCH_IN));
-const towardOut = (r: number) => clamp01((r - 1 - DEAD) / (PINCH_OUT - 1 - DEAD));
-
-/** The housing following the fingers. */
-function preview(ratio: number) {
-  const pin = towardIn(ratio);
-  const pout = towardOut(ratio);
-  if (!settings.compactClock) {
-    // Normal: pinching in folds the keys away; pinching out only gives a
-    // little (there's nothing bigger), and springs back.
-    previewH.value = H_NORMAL - (H_NORMAL - H_COMPACT) * pin;
-    keysOpacity.value = 1 - pin;
-    housingScale.value = 1 + 0.03 * pout;
-  } else {
-    // Compact: pinching in shrinks and fades it toward minimised; pinching
-    // out swells it a little toward normal.
-    housingScale.value = 1 - 0.2 * pin + 0.05 * pout;
-    housingOpacity.value = 1 - 0.6 * pin;
-  }
-}
-
-async function onPinch(p: { phase: "start" } | { phase: "move" | "end"; ratio: number }) {
-  if (busy) return;
-  if (p.phase === "start") {
-    readAnchor();
-    return;
-  }
-  if (p.phase === "move") {
-    live.value = true;
-    return preview(p.ratio);
-  }
-  // Let go: commit past the threshold, otherwise spring back.
-  live.value = false;
-  const compact = settings.compactClock;
-  if (towardIn(p.ratio) >= 1) {
-    if (compact) return minimise();
-    return setCompact(true, true);
-  }
-  if (towardOut(p.ratio) >= 1 && compact) return setCompact(false);
-  resetPreview();
-}
-
-const unlistenMode: UnlistenFn[] = [];
-onMounted(async () => {
-  unlistenMode.push(
-    await listen<Parameters<typeof onPinch>[0]>("widget://pinch", (e) => onPinch(e.payload)),
-    await listen<boolean>("widget://compact", (e) => setCompact(e.payload)),
-    await listen("widget://minimise", minimise),
-    await listen("widget://shown", onShown),
-  );
-});
-onBeforeUnmount(() => unlistenMode.forEach((stop) => stop()));
+const { anchor, live, rootStyle, housingStyle, keysOpacity } = useWidgetMode(housing);
 
 // --- Preset label ----------------------------------------------------------------
 

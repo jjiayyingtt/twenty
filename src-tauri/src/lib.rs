@@ -5,6 +5,10 @@ mod windows;
 
 use tauri::{AppHandle, Manager, WindowEvent};
 
+/// The settings store (tauri-plugin-store), shared with the frontend
+/// (settings.ts): settings, the preset, and the widget's position and size.
+pub(crate) const SETTINGS_FILE: &str = "settings.json";
+
 /// Launch on Windows sign-in is on by default: the first launch turns it on,
 /// once. After that the Settings toggle (the autostart plugin's own state) is
 /// the only thing that changes it.
@@ -17,7 +21,7 @@ fn enable_autostart_once(app: &AppHandle) {
         use tauri_plugin_autostart::ManagerExt;
         use tauri_plugin_store::StoreExt;
         const KEY: &str = "autostartDefaulted";
-        let Ok(store) = app.store("settings.json") else {
+        let Ok(store) = app.store(SETTINGS_FILE) else {
             return;
         };
         if store.get(KEY).is_some() {
@@ -34,7 +38,7 @@ fn enable_autostart_once(app: &AppHandle) {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    // The widget, popup, menu and panel windows are declared in
+    // The windows (widget, popup, overlay, tip, menu, panel) are declared in
     // tauri.conf.json, so all are created at launch; all but the widget start
     // hidden, and are shown and hidden rather than recreated.
     tauri::Builder::default()
@@ -43,10 +47,10 @@ pub fn run() {
         .on_window_event(|window, event| {
             if let WindowEvent::CloseRequested { api, .. } = event {
                 api.prevent_close();
-                if window.label() != "widget" {
-                    if let Some(webview) = window.get_webview_window(window.label()) {
-                        windows::hide(&webview);
-                    }
+                if window.label() != windows::WIDGET
+                    && let Some(webview) = window.get_webview_window(window.label())
+                {
+                    windows::hide(&webview);
                 }
             }
         })
@@ -81,36 +85,33 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            timer::start,
-            timer::pause,
-            timer::resume,
             timer::toggle,
             timer::reset,
             timer::skip_break,
             timer::snooze_break,
             timer::set_preset,
             timer::get_snapshot,
-            windows::popup_exited,
-            windows::set_widget_compact,
-            windows::set_widget_hidden,
-            windows::minimise_to_tray,
-            windows::widget_anchor,
-            windows::grip_resize,
-            windows::drag_widget,
-            windows::move_widget,
-            windows::snap_target,
-            windows::widget_settled,
-            windows::reset_widget_position,
-            windows::menu_layout,
-            windows::open_menu,
-            windows::hide_menu,
-            windows::show_tip,
-            windows::hide_tip,
-            windows::place_tip,
-            windows::tip_hidden,
-            windows::open_panel,
-            windows::hide_panel,
-            windows::quit,
+            windows::popup::popup_exited,
+            windows::widget::set_widget_compact,
+            windows::widget::set_widget_hidden,
+            windows::widget::minimise_to_tray,
+            windows::widget::widget_anchor,
+            windows::widget::grip_resize,
+            windows::widget::drag_widget,
+            windows::widget::move_widget,
+            windows::widget::snap_target,
+            windows::widget::widget_settled,
+            windows::widget::reset_widget_position,
+            windows::menu::menu_layout,
+            windows::menu::open_menu,
+            windows::menu::hide_menu,
+            windows::menu::quit,
+            windows::tip::show_tip,
+            windows::tip::hide_tip,
+            windows::tip::place_tip,
+            windows::tip::tip_hidden,
+            windows::panel::open_panel,
+            windows::panel::hide_panel,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

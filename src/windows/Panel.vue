@@ -12,6 +12,7 @@ import { disable, enable, isEnabled } from "@tauri-apps/plugin-autostart";
 import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import { EVENT_PREVIEW } from "../audio";
 import Dropdown from "../components/Dropdown.vue";
+import GestureList from "../components/GestureList.vue";
 import Key from "../components/Key.vue";
 import Options from "../components/Options.vue";
 import { useTimer } from "../composables/useTimer";
@@ -92,53 +93,6 @@ async function setLaunchOnStartup(on: boolean) {
 }
 
 const resetPosition = () => invoke("reset_widget_position");
-
-// --- Gestures and shortcuts (reference only) ----------------------------------------
-
-/** One way to control the clock: the input (as key-like tags) and what it does. */
-interface Gesture {
-  input: string[];
-  action: string;
-}
-
-const GESTURES: { title: string; note?: string; items: Gesture[] }[] = [
-  {
-    title: "On the clock",
-    items: [
-      { input: ["Click"], action: "Start / pause" },
-      { input: ["Drag"], action: "Move (snaps to the nearest edge)" },
-      { input: ["Drag an edge"], action: "Resize" },
-      { input: ["Pinch in"], action: "Normal → compact → minimised" },
-      { input: ["Pinch out"], action: "Compact → normal" },
-      { input: ["Right-click"], action: "Menu" },
-      { input: ["Click / scroll the minutes key"], action: "Change preset (while idle)" },
-    ],
-  },
-  {
-    title: "Compact clock",
-    note: "No keys: the clock face and the menu do it all.",
-    items: [
-      { input: ["Click"], action: "Start / pause" },
-      { input: ["Right-click"], action: "Reset, presets, size, more" },
-      { input: ["Pinch in"], action: "Minimise into the tray" },
-      { input: ["Pinch out"], action: "Back to normal" },
-    ],
-  },
-  {
-    title: "Tray icon",
-    items: [
-      { input: ["Click"], action: "Start / pause" },
-      { input: ["Right-click"], action: "Menu (Show clock when minimised)" },
-    ],
-  },
-  {
-    title: "Break popup",
-    items: [
-      { input: ["Esc"], action: "Skip (once the popup is clicked)" },
-      { input: ["Click outside"], action: "As set in Click outside popup" },
-    ],
-  },
-];
 
 // --- Window -------------------------------------------------------------------
 
@@ -400,22 +354,8 @@ onBeforeUnmount(() => {
           </section>
 
           <!-- Reference: how to control the clock, compact mode included. -->
-          <section v-else key="gestures" class="pane gestures-page">
-            <section v-for="g in GESTURES" :key="g.title" class="gestures">
-              <h3 class="gesture-title">{{ g.title }}</h3>
-              <p v-if="g.note" class="caption-text gesture-note">{{ g.note }}</p>
-              <dl>
-                <div v-for="item in g.items" :key="item.input.join('+') + item.action" class="gesture">
-                  <dt>{{ item.action }}</dt>
-                  <dd>
-                    <template v-for="(k, i) in item.input" :key="k">
-                      <span v-if="i > 0" class="plus">+</span>
-                      <kbd>{{ k }}</kbd>
-                    </template>
-                  </dd>
-                </div>
-              </dl>
-            </section>
+          <section v-else key="gestures" class="pane">
+            <GestureList />
           </section>
         </Transition>
       </div>
@@ -695,67 +635,6 @@ onBeforeUnmount(() => {
 :global(.reduced-motion) .backward-enter-from,
 :global(.reduced-motion) .backward-leave-to {
   transform: none;
-}
-
-/* --- Gestures & shortcuts: a quiet reference list ------------------------------- */
-
-.gestures + .gestures {
-  margin-top: 14px;
-  padding-top: 12px;
-  border-top: 1px solid var(--divider);
-}
-
-.gesture-title {
-  margin-bottom: 4px;
-  color: var(--text);
-  font-size: 12px;
-  font-weight: 500;
-}
-
-.gesture-note {
-  margin: -2px 0 4px;
-}
-
-/* What it does on the left, the input (key-like tags) on the right. */
-.gesture {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  min-height: 26px;
-}
-
-.gesture dt {
-  color: var(--text-muted);
-  font-size: 12px;
-}
-
-.gesture dd {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  flex-wrap: wrap;
-  flex: none;
-  gap: 3px;
-}
-
-/* A small flat keycap: just a hairline and a faint fill, not a raised key. */
-kbd {
-  display: inline-block;
-  padding: 1px 6px;
-  border-radius: 4px;
-  background: var(--item-hover);
-  box-shadow: inset 0 0 0 1px var(--divider);
-  color: var(--text);
-  font-family: inherit;
-  font-size: 11px;
-  line-height: 1.5;
-  white-space: nowrap;
-}
-
-.plus {
-  color: var(--text-muted);
-  font-size: 11px;
 }
 
 /* The mute icon crossfades between speaker and muted speaker. */

@@ -54,11 +54,9 @@
   --ease-exit: cubic-bezier(0.4, 0, 1, 1); /* departures */
 
   /* --- Durations ----------------------------------------------------------- */
-  --dur-quick: 80ms;
   --dur-small: 120ms;
   --dur-base: 200ms;
   --dur-flip: 460ms; /* = fall + land + bounce below */
-  --dur-slow: 400ms;
   --dur-popup-enter: 240ms;
   --dur-popup-exit: 160ms;
 

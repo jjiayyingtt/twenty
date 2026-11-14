@@ -129,12 +129,11 @@ pub fn update(app: &AppHandle, snap: &Snapshot) {
     let want = (glyph(snap.state), taskbar_is_light());
     let state = app.state::<TrayState>();
     let mut shown = state.0.lock().unwrap();
-    if *shown != Some(want) {
-        if let Ok(icon) = Image::from_bytes(icon_png(want.0, want.1)) {
-            if tray.set_icon(Some(icon)).is_ok() {
-                *shown = Some(want);
-            }
-        }
+    if *shown != Some(want)
+        && let Ok(icon) = Image::from_bytes(icon_png(want.0, want.1))
+        && tray.set_icon(Some(icon)).is_ok()
+    {
+        *shown = Some(want);
     }
 }
 
