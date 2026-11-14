@@ -112,12 +112,22 @@ const otherItems: Item[][] = [
   [{ id: "quit", label: "Quit", run: () => invoke("quit") }],
 ];
 
+/** The widget is minimised (as of this open). */
+const widgetHidden = ref(false);
+
+/** Minimise the widget, or bring it back (from the tray icon's menu). */
+const minimiseItem = computed<Item>(() => ({
+  id: "minimise",
+  label: widgetHidden.value ? "Show clock" : "Minimise",
+  run: () => invoke("set_widget_hidden", { hidden: !widgetHidden.value }),
+}));
+
 /** Groups of items, separated by lines. The size items share one row. */
 const groups = computed(() => [
   { items: settings.compactClock ? [startItem.value, resetItem.value] : [startItem.value] },
   { items: presetItems.value },
   { items: sizeItems.value, row: "Size" },
-  { items: [compactItem.value] },
+  { items: [compactItem.value, minimiseItem.value] },
   ...otherItems.map((items) => ({ items })),
 ]);
 
@@ -150,10 +160,11 @@ function towardOrigin(opening: Opening, scale: number) {
 let animation: Animation | undefined;
 let lastOpening: Opening = "down";
 
-function onOpen(opening: Opening, width: number) {
+function onOpen(opening: Opening, width: number, hidden: boolean) {
   animation?.cancel();
   lastOpening = opening;
   widgetWidth.value = width;
+  widgetHidden.value = hidden;
   active.value = -1;
   isOpen.value = true;
   menuEl.value!.style.transformOrigin = ORIGIN[opening];
@@ -255,9 +266,9 @@ onMounted(async () => {
   resizes.observe(menuEl.value!);
   window.addEventListener("keydown", onKey);
   unlisten.push(
-    await listen<{ opening: Opening; widgetWidth: number }>(
+    await listen<{ opening: Opening; widgetWidth: number; widgetHidden: boolean }>(
       "menu://open",
-      (e) => onOpen(e.payload.opening, e.payload.widgetWidth),
+      (e) => onOpen(e.payload.opening, e.payload.widgetWidth, e.payload.widgetHidden),
     ),
     await getCurrentWindow().onFocusChanged(({ payload: focused }) => {
       if (!focused) close();

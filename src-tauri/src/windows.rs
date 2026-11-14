@@ -919,6 +919,41 @@ pub fn set_widget_compact(app: AppHandle, compact: bool) {
     persist(&app);
 }
 
+/// The widget is minimised (hidden; the timer, tray and popup carry on).
+static WIDGET_HIDDEN: AtomicBool = AtomicBool::new(false);
+
+/// Minimise (hide) or show the widget, from the menu. Brought back from the
+/// tray icon's menu, the only way to reach the menu while it is hidden.
+// SPEC-GAP: the spec has no minimise; added at the user's request. It isn't
+// saved: the widget always shows at launch.
+#[tauri::command]
+pub fn set_widget_hidden(app: AppHandle, hidden: bool) {
+    let Some(window) = widget(&app) else {
+        return;
+    };
+    WIDGET_HIDDEN.store(hidden, Ordering::Relaxed);
+    if hidden {
+        hide(&window);
+        return;
+    }
+    // Shown as at launch: on top, without taking focus, where it was. Tauri's
+    // hide rewrote the extended style, so out of Alt+Tab again first.
+    make_tool_window(&window);
+    if let Ok(hwnd) = window.hwnd() {
+        unsafe {
+            SetWindowPos(
+                hwnd.0 as *mut c_void,
+                HWND_TOPMOST as *mut c_void,
+                0,
+                0,
+                0,
+                0,
+                SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW,
+            );
+        }
+    }
+}
+
 /// Ctrl+scroll: `steps` notches bigger (positive) or smaller. The widget
 /// saves once the scrolling stops (`widget_settled`).
 #[tauri::command]
@@ -970,6 +1005,8 @@ struct MenuOpen {
     opening: Opening,
     /// Housing width in logical px, so the menu can tick S / M / L.
     widget_width: f64,
+    /// The widget is minimised: the menu offers "Show clock".
+    widget_hidden: bool,
 }
 
 /// The menu's size as its webview measured it, in logical px. Logical rather
@@ -1090,6 +1127,7 @@ pub fn show_menu(app: &AppHandle, anchor: Anchor) {
             MenuOpen {
                 opening,
                 widget_width,
+                widget_hidden: WIDGET_HIDDEN.load(Ordering::Relaxed),
             },
         );
         // Shown through Win32 (as the popup is) rather than Tauri's `show()`,
