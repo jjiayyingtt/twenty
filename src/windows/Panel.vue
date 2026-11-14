@@ -191,8 +191,14 @@ onBeforeUnmount(() => {
           <svg viewBox="0 0 10 10"><path d="M6.5 1.5L3 5l3.5 3.5" /></svg>
         </button>
       </Transition>
-      <span class="title" data-tauri-drag-region>
-        {{ view === "gestures" ? "Gestures & shortcuts" : "Settings" }}
+      <!-- The title moves over for the arrow, and its text slides with the
+           page (same direction and easing). -->
+      <span class="title" :class="{ 'with-back': view === 'gestures' }" data-tauri-drag-region>
+        <Transition :name="view === 'gestures' ? 'title-forward' : 'title-backward'" mode="out-in">
+          <span :key="view" data-tauri-drag-region>
+            {{ view === "gestures" ? "Gestures & shortcuts" : "Settings" }}
+          </span>
+        </Transition>
       </span>
       <button class="caption" aria-label="Minimise" @click="minimise">
         <svg viewBox="0 0 10 10"><path d="M1 5h8" /></svg>
@@ -390,6 +396,7 @@ onBeforeUnmount(() => {
 /* --- Title bar ------------------------------------------------------------------ */
 
 .titlebar {
+  position: relative;
   display: flex;
   align-items: center;
   height: 36px;
@@ -399,8 +406,58 @@ onBeforeUnmount(() => {
 
 .title {
   flex: 1;
+  overflow: hidden;
+  white-space: nowrap;
   color: var(--text-muted);
   font-size: 12px;
+  transition: padding-left 220ms var(--ease-settle);
+}
+
+/* Room for the back arrow (46 px, flush left) on the gestures page. */
+.title.with-back {
+  padding-left: 30px;
+}
+
+.title > span {
+  display: inline-block;
+}
+
+/* The title's text slides with the page: out quickly, in with the settle. */
+.title-forward-enter-active,
+.title-backward-enter-active {
+  transition:
+    opacity 180ms linear,
+    transform 220ms var(--ease-settle);
+}
+
+.title-forward-leave-active,
+.title-backward-leave-active {
+  transition:
+    opacity 100ms linear,
+    transform 100ms var(--ease-exit);
+}
+
+.title-forward-enter-from,
+.title-backward-leave-to {
+  opacity: 0;
+  transform: translateX(10px);
+}
+
+.title-forward-leave-to,
+.title-backward-enter-from {
+  opacity: 0;
+  transform: translateX(-10px);
+}
+
+:global(.reduced-motion) .title {
+  transition: none;
+}
+
+:global(.reduced-motion) .title-forward-enter-from,
+:global(.reduced-motion) .title-forward-leave-to,
+:global(.reduced-motion) .title-backward-enter-from,
+:global(.reduced-motion) .title-backward-leave-to {
+  transform: none;
 }
 
 /* Flat caption buttons, like the system's (no colour on close: monochrome). */
@@ -561,11 +618,18 @@ onBeforeUnmount(() => {
 
 /* --- Pages: Settings <-> Gestures & shortcuts ------------------------------------ */
 
-/* The title bar's back arrow (on the gestures page), flat like the captions. */
+/* The title bar's back arrow (on the gestures page), flat like the captions
+   and mirroring the close button: the same 46 x 36, flush with the panel's
+   left edge (its hover follows the rounded corner as close's does). */
 .back {
-  width: 32px;
+  /* Over the title bar, not in its row, so the title can glide over for it
+     (.title.with-back) rather than jump. */
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 1;
+  width: 46px;
   height: 36px;
-  margin-left: -12px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -588,14 +652,28 @@ onBeforeUnmount(() => {
   stroke-linejoin: round;
 }
 
-.back-enter-active,
+/* The arrow fades in sliding from the left, and back out the way it came. */
+.back-enter-active {
+  transition:
+    opacity 180ms linear,
+    transform 220ms var(--ease-settle);
+}
+
 .back-leave-active {
-  transition: opacity 150ms linear;
+  transition:
+    opacity 120ms linear,
+    transform 140ms var(--ease-exit);
 }
 
 .back-enter-from,
 .back-leave-to {
   opacity: 0;
+  transform: translateX(-8px);
+}
+
+:global(.reduced-motion) .back-enter-from,
+:global(.reduced-motion) .back-leave-to {
+  transform: none;
 }
 
 /* The row that opens the gestures page: the whole row is the button. */
