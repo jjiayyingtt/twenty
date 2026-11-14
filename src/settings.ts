@@ -124,3 +124,16 @@ export async function setSetting<K extends keyof Settings>(key: K, value: Settin
   await store.set(key, value);
   if (save) await store.save();
 }
+
+/**
+ * Every setting here back to its default (saved once). `compactClock` is
+ * left alone: the widget changes it (with its animation), so the caller asks
+ * the widget instead.
+ */
+export async function resetSettings() {
+  for (const key of Object.keys(DEFAULTS) as (keyof Settings)[]) {
+    if (key === "compactClock") continue;
+    await setSetting(key, DEFAULTS[key], false);
+  }
+  await store?.save();
+}

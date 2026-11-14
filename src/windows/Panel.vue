@@ -5,8 +5,9 @@
 //
 // Everything in Settings takes effect at once: settings live in the shared
 // store, which every window follows (see settings.ts).
+import { getVersion } from "@tauri-apps/api/app";
 import { invoke } from "@tauri-apps/api/core";
-import { emit, listen, type UnlistenFn } from "@tauri-apps/api/event";
+import { emit, emitTo, listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { currentMonitor, getCurrentWindow, LogicalSize } from "@tauri-apps/api/window";
 import { disable, enable, isEnabled } from "@tauri-apps/plugin-autostart";
 import { computed, onBeforeUnmount, onMounted, ref } from "vue";
@@ -22,6 +23,7 @@ import {
   CHIMES,
   CLICK_OUTSIDE,
   SNOOZE_MINUTES,
+  resetSettings,
   setSetting,
   settings,
   type Chime,
@@ -95,6 +97,36 @@ async function setLaunchOnStartup(on: boolean) {
 }
 
 const resetPosition = () => invoke("reset_widget_position");
+
+// Reset all settings, confirmed in place: the first press arms it (Confirm,
+// for a few seconds), the second resets. No dialog: a modal would block the
+// window.
+const resetStage = ref<"idle" | "confirm" | "done">("idle");
+let resetTimer: ReturnType<typeof setTimeout> | undefined;
+
+async function onResetSettings() {
+  clearTimeout(resetTimer);
+  if (resetStage.value !== "confirm") {
+    resetStage.value = "confirm";
+    resetTimer = setTimeout(() => (resetStage.value = "idle"), 3000);
+    return;
+  }
+  await resetSettings();
+  // The rest of the defaults live elsewhere: the preset (the timer's; it can
+  // only change while idle or paused), compact (the widget animates it) and
+  // launch on startup (the autostart plugin; on by default, as at first
+  // launch, which dev builds skip).
+  if (canChangePreset.value) setPreset("classic");
+  if (settings.compactClock) emitTo("widget", "widget://compact", false);
+  if (!import.meta.env.DEV) await setLaunchOnStartup(true);
+  resetStage.value = "done";
+  resetTimer = setTimeout(() => (resetStage.value = "idle"), 1500);
+}
+onBeforeUnmount(() => clearTimeout(resetTimer));
+
+/** The app's version (tauri.conf.json), for About. */
+const version = ref("");
+getVersion().then((v) => (version.value = v), () => {});
 
 // --- Window -------------------------------------------------------------------
 
@@ -370,6 +402,32 @@ onBeforeUnmount(() => {
               <span class="label">Introduction</span>
               <svg class="chevron" viewBox="0 0 10 10" aria-hidden="true"><path d="M3.5 1.5L7 5 3.5 8.5" /></svg>
             </button>
+
+            <!-- About: rows like the rest of Settings, then the copyright. -->
+            <h2 class="group">About</h2>
+            <div class="row">
+              <span class="label">Version</span>
+              <span class="about-value">{{ version ? `twenty ${version}` : "twenty" }}</span>
+            </div>
+            <div class="row">
+              <span class="label">Privacy</span>
+              <span class="about-value">Data stored locally</span>
+            </div>
+            <div class="row">
+              <span class="label" v-tip="'Every setting back to its default. The clock stays where it is.'">
+                Reset settings
+              </span>
+              <!-- Confirmed in place (no dialog): press, then Confirm. -->
+              <div class="keyrow seg action">
+                <Key
+                  :label="resetStage === 'confirm' ? 'Confirm' : resetStage === 'done' ? 'Done' : 'Reset all'"
+                  show-label
+                  :disabled="resetStage === 'done'"
+                  @press="onResetSettings"
+                />
+              </div>
+            </div>
+            <p class="copyright">Made by Jia Ying · © 2026 twenty</p>
           </section>
 
           <!-- Reference: how to control the clock, compact mode included. -->
@@ -726,6 +784,21 @@ onBeforeUnmount(() => {
 :global(.reduced-motion) .backward-enter-from,
 :global(.reduced-motion) .backward-leave-to {
   transform: none;
+}
+
+/* About: values read like the other rows' controls, but muted (they're
+   facts, not settings); the copyright is one small centred line to end on. */
+.about-value {
+  color: var(--text-muted);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.copyright {
+  padding: 14px 0 2px;
+  color: var(--text-muted);
+  font-size: 11px;
+  text-align: center;
 }
 
 /* The mute icon crossfades between speaker and muted speaker. */
