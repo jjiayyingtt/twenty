@@ -606,7 +606,9 @@ pub fn set_widget_hidden(app: AppHandle, hidden: bool, animate: Option<bool>) {
 }
 
 /// Puts the widget in the default corner: bottom-right of the primary
-/// monitor's work area.
+/// monitor's work area. It glides there on the same spring as the edge snap
+/// (the widget runs it, moving the window frame by frame, and saves the
+/// position when it settles); minimised, it just moves.
 #[tauri::command]
 pub fn reset_widget_position(app: AppHandle) {
     let (Some(window), Ok(Some(monitor))) = (widget(&app), app.primary_monitor()) else {
@@ -617,8 +619,28 @@ pub fn reset_widget_position(app: AppHandle) {
         Rect::of_work_area(&monitor),
         monitor.scale_factor(),
     );
-    win32::set_rect(&window, rect);
-    persist(&app);
+    match current_rect(&window).filter(|_| !is_hidden()) {
+        Some(now) => {
+            let glide = Glide {
+                from: (now.x, now.y),
+                to: (rect.x, rect.y),
+            };
+            let _ = app.emit_to(WIDGET, EVENT_WIDGET_GLIDE, glide);
+        }
+        None => {
+            win32::set_rect(&window, rect);
+            persist(&app);
+        }
+    }
+}
+
+/// Sent to the widget: glide its top-left from `from` to `to` (physical px).
+const EVENT_WIDGET_GLIDE: &str = "widget://glide";
+
+#[derive(Clone, Copy, Serialize)]
+struct Glide {
+    from: (i32, i32),
+    to: (i32, i32),
 }
 
 #[cfg(test)]

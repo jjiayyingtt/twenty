@@ -1,11 +1,13 @@
 // Dragging the widget: click vs drag, a glide with friction on release, then
-// a spring to the nearest screen edge. Also resizing from any edge or corner.
+// a spring to the nearest screen edge. Also resizing from any edge or corner,
+// and Reset position's glide to the corner (on the same spring).
 //
 // One requestAnimationFrame loop drives everything and calls one Rust command
 // per frame. Rust does the placing, in physical pixels: it knows which
 // monitor the widget is on and its scale factor, so crossing monitors with
 // different scale factors doesn't make the widget jump or change size.
 import { invoke } from "@tauri-apps/api/core";
+import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { onBeforeUnmount, ref } from "vue";
 import { reducedMotion, spring } from "../motion";
 
@@ -159,6 +161,27 @@ export function useDragMomentum(onClick: () => void) {
     run();
   }
 
+  /** Glides from `from` to `to` on the snap's spring (Reset position). */
+  function glideTo(from: Point, to: Point) {
+    if (phase === "dragging" || phase === "resizing") return;
+    stopLoop();
+    pos = from;
+    vel = [0, 0];
+    target = to;
+    // Reduced motion: no spring, straight there.
+    if (reducedMotion.value) {
+      moveTo(to).finally(settle);
+      return;
+    }
+    phase = "snapping";
+    run();
+  }
+
+  let unlistenGlide: UnlistenFn | undefined;
+  listen<{ from: Point; to: Point }>("widget://glide", (e) => glideTo(e.payload.from, e.payload.to)).then(
+    (stop) => (unlistenGlide = stop),
+  );
+
   /** Velocity over the last few drag frames, in physical px per second. */
   function releaseVelocity(): Point {
     if (samples.length < 2) return [0, 0];
@@ -234,7 +257,10 @@ export function useDragMomentum(onClick: () => void) {
     if (e.ctrlKey) e.preventDefault();
   }
 
-  onBeforeUnmount(stopLoop);
+  onBeforeUnmount(() => {
+    stopLoop();
+    unlistenGlide?.();
+  });
 
   return {
     lifted,
