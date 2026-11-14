@@ -19,7 +19,6 @@ import { useTimer, type Preset } from "../composables/useTimer";
 import { useWidgetMode } from "../composables/useWidgetMode";
 import { flip, presetLabel, wiggle } from "../motion";
 import { PRESETS, presetById } from "../presets";
-import { settings } from "../settings";
 
 const { snapshot, toggle, setPreset, reset } = useTimer();
 
@@ -173,7 +172,14 @@ const openMenu = () => invoke("open_menu");
 
 // --- Normal / compact / minimised (menu, pinch): see useWidgetMode --------------------
 
-const { live, rootStyle, housingStyle, keysOpacity } = useWidgetMode(housing);
+const { compact, live, rootStyle, housingStyle, keysOpacity, onHover } = useWidgetMode(housing);
+
+/** The pointer over the widget: the preset label shows, and auto-compact
+ *  unfolds the keys. */
+function hover(inside: boolean) {
+  hovered.value = inside;
+  onHover(inside);
+}
 
 // --- Preset label ----------------------------------------------------------------
 
@@ -223,11 +229,11 @@ const labelVisible = computed(
        read by Rust, switches normal / compact / minimised. -->
   <div
     class="root"
-    :class="{ compact: settings.compactClock, live }"
+    :class="{ compact, live }"
     :style="rootStyle"
     @wheel="drag.onWheel"
-    @pointerenter="hovered = true"
-    @pointerleave="hovered = false"
+    @pointerenter="hover(true)"
+    @pointerleave="hover(false)"
   >
     <!-- SPEC-GAP: audio lives in the widget webview; the popup's countdown
          card asks it to clack (audio://clack). -->
@@ -241,7 +247,7 @@ const labelVisible = computed(
       :quick-ms="cards.quickMs"
       :dim="dim"
       :glyph="glyph"
-      :compact="settings.compactClock"
+      :compact="compact"
       :keys-opacity="keysOpacity"
       :start="startKey"
       :middle="middleKey"

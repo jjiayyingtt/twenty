@@ -17,6 +17,7 @@ const GROUPS: { title: string; note?: string; items: Gesture[] }[] = [
       { action: "Start / pause", input: ["Click"] },
       { action: "Move (snaps to the nearest edge)", input: ["Drag"] },
       { action: "Resize", input: ["Drag an edge"] },
+      { action: "Show the keys (folded while away)", input: ["Hover"] },
       { action: "Normal → compact → minimised", input: ["Pinch in"] },
       { action: "Compact → normal", input: ["Pinch out"] },
       { action: "Menu", input: ["Right-click"] },

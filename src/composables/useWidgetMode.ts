@@ -1,10 +1,10 @@
-// The widget's three modes, normal / compact / minimised, and the animated
-// changes between them. The widget owns these changes (the menu asks it via
-// events), so each one animates:
-//   normal -> compact   the keys fold up into the display (the face stays
+// The widget's modes, normal / compact / minimised, and the animated changes
+// between them. The widget owns these changes (the menu asks it via events),
+// so each animates:
+//   fold                the keys fold up into the display (the face stays
 //                       still), then the window shrinks (and, docked to the
 //                       bottom edge, slides back down onto it: Rust)
-//   compact -> normal   the window grows (sliding up first if there's no room
+//   unfold              the window grows (sliding up first if there's no room
 //                       below), then the keys unfold below the face
 //   minimise            the window flies into the tray icon (Rust) while the
 //                       housing shrinks to a point and fades; then it hides
@@ -13,8 +13,13 @@
 // never moves while its height changes, so nothing jumps (see Rust's
 // set_widget_compact).
 //
+// Compact mode (the `compactClock` setting) keeps the clock folded. Normal
+// mode folds it too while the mouse is away, and unfolds the keys while the
+// mouse is over it; short delays keep a pointer passing over (or briefly off)
+// from making it flicker.
+//
 // A touchpad pinch over the widget (Rust reads the touchpad: pinch.rs) drives
-// the same change live: the housing follows the fingers, and on release it
+// the mode changes live: the housing follows the fingers, and on release it
 // commits if the pinch went past the threshold, or springs back if not (so it
 // can be cancelled by reversing or just letting go). Pinch in: normal ->
 // compact -> minimised; pinch out: compact -> normal. A minimised widget is
@@ -22,7 +27,7 @@
 // SPEC-GAP: not in the spec; added at the user's request.
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
-import { computed, onBeforeUnmount, onMounted, ref, type Ref } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref, watch, type Ref } from "vue";
 import { reducedMotion } from "../motion";
 import { setSetting, settings } from "../settings";
 
@@ -31,13 +36,17 @@ const PINCH_IN = 0.75;
 const PINCH_OUT = 1 / 0.75;
 /** Changes smaller than this show nothing (a two-finger scroll wobbles). */
 const DEAD = 0.03;
-/** The housing's height in units, normal and compact (the CSS --h). */
-const H_NORMAL = 136;
+/** The housing's height in units, with its keys and folded (the CSS --h). */
+const H_FULL = 136;
 const H_COMPACT = 92;
-/** How long a commit or spring-back takes (as the CSS transitions). */
+/** How long a change or spring-back takes (as the CSS transitions). */
 const MODE_MS = 220;
 /** Into / out of the tray: as long as Rust's flight of the window (FLY). */
 const FLY_MS = 300;
+/** Normal mode: hover this long before the keys unfold; away this long
+ *  before they fold. */
+const UNFOLD_AFTER = 80;
+const FOLD_AFTER = 300;
 
 type Pinch = { phase: "start" } | { phase: "move" | "end"; ratio: number };
 
@@ -51,12 +60,18 @@ const frame = () => new Promise((r) => requestAnimationFrame(() => r(null)));
 
 /** `housing`: the element that shrinks, fades and flies. */
 export function useWidgetMode(housing: Ref<HTMLElement | undefined>) {
+  /** What the clock shows now: folded (the face only) or with its keys. */
+  const compact = ref(settings.compactClock);
+  /** What it should show; a change underway finishes first, then follows. */
+  let want = compact.value;
+  /** The mouse is over the widget. */
+  let hovering = false;
   /** Following the fingers: no transitions, the housing tracks them exactly. */
   const live = ref(false);
-  /** A change is animating: pinches and requests wait for it. */
+  /** A change is animating: pinches wait for it. */
   let busy = false;
 
-  // The transition's state. Null / 1: as the mode says.
+  // The transition's state. Null / 1: as the shape says.
   const previewH = ref<number | null>(null);
   const housingScale = ref(1);
   const housingOpacity = ref(1);
@@ -75,36 +90,68 @@ export function useWidgetMode(housing: Ref<HTMLElement | undefined>) {
     keysOpacity.value = 1;
   }
 
-  /** Compact on or off. `collapsed`: the housing is already at compact height. */
-  async function setCompact(on: boolean, collapsed = false) {
-    if (busy || on === settings.compactClock) return resetPreview();
+  /** One fold or unfold, animated. */
+  async function change(fold: boolean) {
+    if (fold) {
+      // (Already at the folded height if a pinch got it there.)
+      previewH.value = H_COMPACT;
+      keysOpacity.value = 0;
+      await wait(MODE_MS);
+      compact.value = true;
+      resetPreview();
+      await invoke("set_widget_compact", { compact: true });
+    } else {
+      // Room first, then grow into it from the folded height.
+      await invoke("set_widget_compact", { compact: false });
+      previewH.value = H_COMPACT;
+      keysOpacity.value = 0;
+      housingScale.value = 1; // drop a pinch-out's swell at once
+      compact.value = false;
+      await frame();
+      await frame();
+      resetPreview();
+      await wait(MODE_MS);
+    }
+  }
+
+  /** Brings the shape in line with what it should be, one change at a time. */
+  async function settle() {
+    want = settings.compactClock || !hovering;
+    if (busy || want === compact.value) return;
     busy = true;
     try {
-      if (on) {
-        if (!collapsed) {
-          previewH.value = H_COMPACT;
-          keysOpacity.value = 0;
-          await wait(MODE_MS);
-        }
-        await setSetting("compactClock", true);
-        resetPreview();
-        await invoke("set_widget_compact", { compact: true });
-      } else {
-        // Room first, then grow into it from the compact height.
-        await invoke("set_widget_compact", { compact: false });
-        previewH.value = H_COMPACT;
-        keysOpacity.value = 0;
-        housingScale.value = 1; // drop a pinch-out's swell at once
-        await setSetting("compactClock", false);
-        await frame();
-        await frame();
-        resetPreview();
-        await wait(MODE_MS);
-      }
+      while (want !== compact.value) await change(want);
     } finally {
       busy = false;
     }
   }
+
+  /** Compact mode on or off (the menu, a pinch): saved, and the shape follows. */
+  async function setCompactMode(on: boolean) {
+    if (on !== settings.compactClock) await setSetting("compactClock", on);
+    settle();
+  }
+
+  // Changed from elsewhere too (Settings' Reset all).
+  watch(() => settings.compactClock, settle);
+
+  // --- Normal mode: folded while the mouse is away ---
+
+  let hoverTimer: ReturnType<typeof setTimeout> | undefined;
+
+  /** The mouse came onto (true) or left (false) the widget. */
+  function onHover(inside: boolean) {
+    clearTimeout(hoverTimer);
+    hoverTimer = setTimeout(
+      () => {
+        hovering = inside;
+        settle();
+      },
+      inside ? UNFOLD_AFTER : FOLD_AFTER,
+    );
+  }
+
+  // --- Minimise ---
 
   let flyAnim: Animation | undefined;
 
@@ -130,7 +177,16 @@ export function useWidgetMode(housing: Ref<HTMLElement | undefined>) {
     // Stays shrunk and faded while hidden (the animation's fill), so showing it
     // never flashes a stale frame; `onShown` brings it back.
     resetPreview();
-    setTimeout(() => (busy = false), animate ? FLY_MS : MODE_MS);
+    setTimeout(
+      () => {
+        busy = false;
+        // It went from under the mouse: folded for when it comes back.
+        clearTimeout(hoverTimer);
+        hovering = false;
+        settle();
+      },
+      animate ? FLY_MS : MODE_MS,
+    );
   }
 
   /** Shown again (Show clock): out of the tray, growing back, decelerating. */
@@ -150,18 +206,20 @@ export function useWidgetMode(housing: Ref<HTMLElement | undefined>) {
     );
   }
 
+  // --- The pinch ---
+
   /** The housing following the fingers. */
   function preview(ratio: number) {
     const pin = towardIn(ratio);
     const pout = towardOut(ratio);
-    if (!settings.compactClock) {
-      // Normal: pinching in folds the keys away; pinching out only gives a
+    if (!compact.value) {
+      // With its keys: pinching in folds them away; pinching out only gives a
       // little (there's nothing bigger), and springs back.
-      previewH.value = H_NORMAL - (H_NORMAL - H_COMPACT) * pin;
+      previewH.value = H_FULL - (H_FULL - H_COMPACT) * pin;
       keysOpacity.value = 1 - pin;
       housingScale.value = 1 + 0.03 * pout;
     } else {
-      // Compact: pinching in shrinks and fades it toward minimised; pinching
+      // Folded: pinching in shrinks and fades it toward the tray; pinching
       // out swells it a little toward normal.
       housingScale.value = 1 - 0.2 * pin + 0.05 * pout;
       housingOpacity.value = 1 - 0.6 * pin;
@@ -177,9 +235,8 @@ export function useWidgetMode(housing: Ref<HTMLElement | undefined>) {
     }
     // Let go: commit past the threshold, otherwise spring back.
     live.value = false;
-    const compact = settings.compactClock;
-    if (towardIn(p.ratio) >= 1) return compact ? minimise() : setCompact(true, true);
-    if (towardOut(p.ratio) >= 1 && compact) return setCompact(false);
+    if (towardIn(p.ratio) >= 1) return compact.value ? minimise() : setCompactMode(true);
+    if (towardOut(p.ratio) >= 1 && settings.compactClock) return setCompactMode(false);
     resetPreview();
   }
 
@@ -187,15 +244,18 @@ export function useWidgetMode(housing: Ref<HTMLElement | undefined>) {
   onMounted(async () => {
     unlisten.push(
       await listen<Pinch>("widget://pinch", (e) => onPinch(e.payload)),
-      await listen<boolean>("widget://compact", (e) => setCompact(e.payload)),
+      await listen<boolean>("widget://compact", (e) => setCompactMode(e.payload)),
       await listen("widget://minimise", minimise),
       await listen("widget://shown", onShown),
     );
+    // Normal mode starts folded until the mouse comes over it.
+    settle();
   });
   onBeforeUnmount(() => {
     unlisten.forEach((stop) => stop());
     flyAnim?.cancel();
+    clearTimeout(hoverTimer);
   });
 
-  return { live, rootStyle, housingStyle, keysOpacity };
+  return { compact, live, rootStyle, housingStyle, keysOpacity, onHover };
 }
