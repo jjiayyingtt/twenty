@@ -198,6 +198,9 @@ export function useDragMomentum(onClick: () => void) {
     if (e.button !== 0) return;
     catchIt();
     phase = "pressed";
+    // Picked up at once (not when it starts moving): a click lifts and drops
+    // straight back, like a light touch on the plastic.
+    lifted.value = true;
     pressedAt = { x: e.clientX, y: e.clientY };
     grab = { fx: e.clientX / innerWidth, fy: e.clientY / innerHeight };
     (e.currentTarget as Element).setPointerCapture(e.pointerId);
@@ -208,7 +211,6 @@ export function useDragMomentum(onClick: () => void) {
     const moved = Math.hypot(e.clientX - pressedAt.x, e.clientY - pressedAt.y);
     if (moved < CLICK_SLOP) return;
     phase = "dragging";
-    lifted.value = true;
     samples = [];
     run();
   }
@@ -216,6 +218,7 @@ export function useDragMomentum(onClick: () => void) {
   function onPointerUp() {
     if (phase === "pressed") {
       phase = "idle";
+      lifted.value = false;
       // Catching a moving widget and letting go puts it down; it isn't a click.
       if (caughtMoving) startSnap([0, 0]);
       else onClick();

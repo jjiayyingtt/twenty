@@ -310,16 +310,17 @@ const labelVisible = computed(
   transition: none;
 }
 
-/* Pickup: scale 1.02 and a larger, softer shadow over 120 ms, still inside
-   the window's shadow padding. */
+/* Pickup: it rises off the desk a touch, 2.5% bigger with a slightly deeper
+   shadow, settling into the lift over 160 ms. Inside the window's 24-unit
+   shadow padding. */
 .housing.lifted {
-  transform: scale(1.02);
+  transform: scale(1.025);
   box-shadow:
     inset 0 1px 0 var(--bevel-hi),
     inset 0 -1px 0 var(--bevel-lo),
-    0 calc(var(--u) * 8) calc(var(--u) * 14) calc(var(--u) * -3) var(--shadow-drop),
-    0 2px 4px var(--shadow-contact);
-  transition-duration: var(--dur-small);
+    0 calc(var(--u) * 8) calc(var(--u) * 14) calc(var(--u) * -4) var(--shadow-drop),
+    0 calc(var(--u) * 2) calc(var(--u) * 4) var(--shadow-contact);
+  transition-duration: 160ms;
 }
 
 
