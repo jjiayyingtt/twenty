@@ -28,6 +28,8 @@ const EVENT_MENU_OPEN: &str = "menu://open";
 const EVENT_MENU_CLOSE: &str = "menu://close";
 /// Sent to the widget after an S / M / L change, for its content crossfade.
 const EVENT_WIDGET_RESIZED: &str = "widget://resized";
+/// Sent to the widget when it is shown again after being minimised.
+const EVENT_WIDGET_SHOWN: &str = "widget://shown";
 
 /// The popup webview reports when its exit animation has finished. If that
 /// never arrives, the window is hidden after this long anyway.
@@ -917,20 +919,130 @@ pub fn set_widget_size(app: AppHandle, size: WidgetSize) {
 #[tauri::command]
 pub fn set_widget_compact(app: AppHandle, compact: bool) {
     COMPACT.store(compact, Ordering::Relaxed);
-    resize_in_place(&app, widget_width(&app));
-    let _ = app.emit_to(WIDGET, EVENT_WIDGET_RESIZED, ());
+    // The widget animates the housing itself (no crossfade). The edge it is
+    // docked to stays put, so the housing doesn't jump as the window changes
+    // height: the webview lines the housing up with the same edge.
+    if let Some(window) = widget(&app) {
+        let (Some(old), Ok(scale)) = (current_rect(&window), window.scale_factor()) else {
+            return;
+        };
+        let screen = screen_for(&screens(&app), old);
+        let (w, h) = window_size(widget_width(&app), scale);
+        let rect = anchored_resize(old, w, h, screen.map(|s| s.area));
+        set_rect(&window, rect, 0);
+    }
     persist(&app);
+}
+
+/// Which edge of its screen's work area the widget is docked to, vertically:
+/// "top", "bottom", or "center" (neither: a left or right edge, or loose).
+fn vertical_anchor(rect: Rect, area: Option<Rect>) -> &'static str {
+    const NEAR: i32 = 2;
+    match area {
+        Some(a) if (a.bottom() - rect.bottom()).abs() <= NEAR => "bottom",
+        Some(a) if (rect.y - a.y).abs() <= NEAR => "top",
+        _ => "center",
+    }
+}
+
+/// `old` resized to `w` x `h`, keeping its docked edge (or its centre) in
+/// place, and inside the work area.
+fn anchored_resize(old: Rect, w: i32, h: i32, area: Option<Rect>) -> Rect {
+    let x = old.x + (old.w - w) / 2;
+    let y = match vertical_anchor(old, area) {
+        "bottom" => old.bottom() - h,
+        "top" => old.y,
+        _ => old.y + (old.h - h) / 2,
+    };
+    let (x, y) = area.map_or((x, y), |a| clamp(x, y, w, h, a));
+    Rect { x, y, w, h }
+}
+
+/// The widget's vertical anchor, so its webview can line the housing up with
+/// the docked edge while it animates a change of height.
+#[tauri::command]
+pub fn widget_anchor(app: AppHandle) -> &'static str {
+    let Some(rect) = widget(&app).and_then(|w| current_rect(&w)) else {
+        return "center";
+    };
+    let area = screen_for(&screens(&app), rect).map(|s| s.area);
+    vertical_anchor(rect, area)
 }
 
 /// The widget is minimised (hidden; the timer, tray and popup carry on).
 static WIDGET_HIDDEN: AtomicBool = AtomicBool::new(false);
+
+/// Minimise into the tray: the window flies to the tray icon, accelerating,
+/// while the webview shrinks and fades the housing (as long, same easing);
+/// then it hides and goes back to its place, ready for Show clock, which
+/// flies it back out. Without a tray position: it just hides.
+const FLY: Duration = Duration::from_millis(300);
+const FLY_FRAMES: u32 = 24;
+
+/// Where the tray icon is (its centre, physical px).
+fn tray_centre(app: &AppHandle) -> Option<(i32, i32)> {
+    let rect = app.tray_by_id("main")?.rect().ok().flatten();
+    #[cfg(debug_assertions)]
+    if rect.is_none() {
+        eprintln!("[fly] no tray icon position; minimising without the flight");
+    }
+    let rect = rect?;
+    let scale = app.primary_monitor().ok()??.scale_factor();
+    let pos = rect.position.to_physical::<i32>(scale);
+    let size = rect.size.to_physical::<i32>(scale);
+    Some((pos.x + size.width / 2, pos.y + size.height / 2))
+}
+
+/// The window's top-left at `t` (0..1) of the way from `from` toward having
+/// its centre on `to`.
+fn fly_point(from: Rect, to: (i32, i32), t: f64) -> (i32, i32) {
+    let end = (to.0 - from.w / 2, to.1 - from.h / 2);
+    (
+        from.x + ((end.0 - from.x) as f64 * t).round() as i32,
+        from.y + ((end.1 - from.y) as f64 * t).round() as i32,
+    )
+}
+
+/// Moves the widget along the fly path; `out` reverses it (tray -> place).
+fn fly(window: &WebviewWindow, home: Rect, tray: (i32, i32), out: bool) {
+    let frame = FLY / FLY_FRAMES;
+    for i in 1..=FLY_FRAMES {
+        let t = i as f64 / FLY_FRAMES as f64;
+        // In: accelerating into the tray. Out: decelerating into place.
+        let k = if out { 1.0 - (1.0 - t).powi(3) } else { t * t * t };
+        let along = if out { 1.0 - k } else { k };
+        let (x, y) = fly_point(home, tray, along);
+        set_rect(window, Rect { x, y, ..home }, SWP_NOSIZE);
+        std::thread::sleep(frame);
+    }
+}
+
+/// Menu > Minimise (via the widget, which animates the housing alongside):
+/// fly into the tray, then hide.
+#[tauri::command]
+pub fn minimise_to_tray(app: AppHandle, animate: bool) {
+    WIDGET_HIDDEN.store(true, Ordering::Relaxed);
+    std::thread::spawn(move || {
+        let Some(window) = widget(&app) else {
+            return;
+        };
+        let home = current_rect(&window);
+        if let (true, Some(home), Some(tray)) = (animate, home, tray_centre(&app)) {
+            fly(&window, home, tray, false);
+            hide(&window);
+            set_rect(&window, home, SWP_NOSIZE);
+        } else {
+            hide(&window);
+        }
+    });
+}
 
 /// Minimise (hide) or show the widget, from the menu. Brought back from the
 /// tray icon's menu, the only way to reach the menu while it is hidden.
 // SPEC-GAP: the spec has no minimise; added at the user's request. It isn't
 // saved: the widget always shows at launch.
 #[tauri::command]
-pub fn set_widget_hidden(app: AppHandle, hidden: bool) {
+pub fn set_widget_hidden(app: AppHandle, hidden: bool, animate: Option<bool>) {
     let Some(window) = widget(&app) else {
         return;
     };
@@ -940,21 +1052,36 @@ pub fn set_widget_hidden(app: AppHandle, hidden: bool) {
         return;
     }
     // Shown as at launch: on top, without taking focus, where it was. Tauri's
-    // hide rewrote the extended style, so out of Alt+Tab again first.
-    make_tool_window(&window);
-    if let Ok(hwnd) = window.hwnd() {
-        unsafe {
-            SetWindowPos(
-                hwnd.0 as *mut c_void,
-                HWND_TOPMOST as *mut c_void,
-                0,
-                0,
-                0,
-                0,
-                SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW,
-            );
+    // hide rewrote the extended style, so out of Alt+Tab again first. With
+    // `animate`, it flies out of the tray icon to its place (the webview grows
+    // the housing alongside).
+    std::thread::spawn(move || {
+        let home = current_rect(&window);
+        let tray = tray_centre(&app).filter(|_| animate.unwrap_or(false));
+        if let (Some(home), Some(tray)) = (home, tray) {
+            let (x, y) = fly_point(home, tray, 1.0);
+            set_rect(&window, Rect { x, y, ..home }, SWP_NOSIZE);
         }
-    }
+        make_tool_window(&window);
+        let _ = app.emit_to(WIDGET, EVENT_WIDGET_SHOWN, ());
+        if let Ok(hwnd) = window.hwnd() {
+            unsafe {
+                SetWindowPos(
+                    hwnd.0 as *mut c_void,
+                    HWND_TOPMOST as *mut c_void,
+                    0,
+                    0,
+                    0,
+                    0,
+                    SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW,
+                );
+            }
+        }
+        if let (Some(home), Some(tray)) = (home, tray) {
+            fly(&window, home, tray, true);
+            set_rect(&window, home, SWP_NOSIZE);
+        }
+    });
 }
 
 /// Ctrl+scroll: `steps` notches bigger (positive) or smaller. The widget
@@ -1616,6 +1743,34 @@ mod tests {
         let (rect, below) = tip_rect(corner, 120, 40, 8, 6, MONITOR, true);
         assert!(!below);
         assert_eq!(rect.y + 8 + 24, corner.y - 6);
+    }
+
+    #[test]
+    fn the_fly_path_ends_centred_on_the_tray_icon() {
+        let home = Rect { x: 1600, y: 800, w: 268, h: 184 };
+        let tray = (1800, 1060);
+        assert_eq!(fly_point(home, tray, 0.0), (1600, 800));
+        let (x, y) = fly_point(home, tray, 1.0);
+        assert_eq!((x + 134, y + 92), tray);
+        // Halfway is halfway.
+        assert_eq!(fly_point(home, tray, 0.5), (1600 + (1666 - 1600) / 2, 800 + (968 - 800) / 2));
+    }
+
+    #[test]
+    fn compact_keeps_the_docked_edge_in_place() {
+        let area = Rect { x: 0, y: 0, w: 1920, h: 1040 };
+        // Docked to the bottom: the bottom stays, the top comes down.
+        let bottom = Rect { x: 1600, y: 1040 - 184, w: 268, h: 184 };
+        assert_eq!(vertical_anchor(bottom, Some(area)), "bottom");
+        let r = anchored_resize(bottom, 268, 140, Some(area));
+        assert_eq!((r.y, r.bottom()), (1040 - 140, 1040));
+        // Docked to the top: the top stays.
+        let top = Rect { y: 0, ..bottom };
+        assert_eq!(anchored_resize(top, 268, 140, Some(area)).y, 0);
+        // On a side edge: about its centre.
+        let side = Rect { x: 0, y: 400, ..bottom };
+        assert_eq!(vertical_anchor(side, Some(area)), "center");
+        assert_eq!(anchored_resize(side, 268, 140, Some(area)).y, 422);
     }
 
     #[test]

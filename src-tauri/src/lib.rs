@@ -1,3 +1,4 @@
+mod pinch;
 mod timer;
 mod tray;
 mod windows;
@@ -61,6 +62,7 @@ pub fn run() {
             enable_autostart_once(app.handle());
             windows::init_overlay(app.handle());
             windows::init_tip(app.handle());
+            pinch::spawn(app.handle().clone());
             windows::hide_from_alt_tab(app.handle());
             windows::restore_widget(app.handle());
             tray::create(app.handle())?;
@@ -92,6 +94,8 @@ pub fn run() {
             windows::set_widget_size,
             windows::set_widget_compact,
             windows::set_widget_hidden,
+            windows::minimise_to_tray,
+            windows::widget_anchor,
             windows::scale_widget,
             windows::grip_resize,
             windows::drag_widget,

@@ -2,11 +2,11 @@
 // The context menu. Rust positions and shows this window (with focus) and
 // sends `menu://open`; the menu closes itself on blur, Esc or a selection.
 import { invoke } from "@tauri-apps/api/core";
-import { listen, type UnlistenFn } from "@tauri-apps/api/event";
+import { emitTo, listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import { useTimer } from "../composables/useTimer";
-import { setSetting, settings } from "../settings";
+import { settings } from "../settings";
 import { easing, reducedMotion } from "../motion";
 import { PRESETS } from "../presets";
 
@@ -72,11 +72,8 @@ const compactItem = computed<Item>(() => ({
   id: "compact",
   label: "Compact",
   checked: settings.compactClock,
-  run: async () => {
-    const compact = !settings.compactClock;
-    await setSetting("compactClock", compact);
-    await invoke("set_widget_compact", { compact });
-  },
+  // The widget animates the change and saves it.
+  run: () => emitTo("widget", "widget://compact", !settings.compactClock),
 }));
 
 const presetItems = computed<Item[]>(() =>
@@ -117,7 +114,11 @@ const widgetHidden = ref(false);
 const minimiseItem = computed<Item>(() => ({
   id: "minimise",
   label: widgetHidden.value ? "Show clock" : "Minimise",
-  run: () => invoke("set_widget_hidden", { hidden: !widgetHidden.value }),
+  // Minimising: the widget animates out, then hides itself.
+  run: () =>
+    widgetHidden.value
+      ? invoke("set_widget_hidden", { hidden: false, animate: !reducedMotion.value })
+      : emitTo("widget", "widget://minimise"),
 }));
 
 /** Groups of items, separated by lines. The size items share one row. */
