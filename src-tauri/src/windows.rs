@@ -26,8 +26,6 @@ const PANEL: &str = "panel";
 const EVENT_MENU_OPEN: &str = "menu://open";
 /// Sent to the menu webview on a mouse press outside it: close.
 const EVENT_MENU_CLOSE: &str = "menu://close";
-/// Sent to the widget after an S / M / L change, for its content crossfade.
-const EVENT_WIDGET_RESIZED: &str = "widget://resized";
 /// Sent to the widget when it is shown again after being minimised.
 const EVENT_WIDGET_SHOWN: &str = "widget://shown";
 
@@ -495,23 +493,6 @@ struct SavedWidget {
     width: f64,
 }
 
-#[derive(Clone, Copy, Debug, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum WidgetSize {
-    S,
-    M,
-    L,
-}
-
-impl WidgetSize {
-    fn width(self) -> f64 {
-        match self {
-            WidgetSize::S => 160.0,
-            WidgetSize::M => 220.0,
-            WidgetSize::L => 300.0,
-        }
-    }
-}
 
 /// The window at size M (logical px): a 220 x 136 housing plus 24 px of
 /// shadow padding on every side, as in tauri.conf.json.
@@ -874,41 +855,6 @@ pub fn grip_resize(app: AppHandle, handle: Option<Handle>) -> Option<f64> {
     Some(width)
 }
 
-/// Resizes the widget around its centre, then keeps it on the edge it was on
-/// (and inside the work area).
-// SPEC-GAP: the spec doesn't say which point stays put for S / M / L. The
-// centre does, then the widget re-snaps to its nearest edge.
-fn resize_in_place(app: &AppHandle, width: f64) {
-    let Some(window) = widget(app) else {
-        return;
-    };
-    let (Some(old), Ok(scale)) = (current_rect(&window), window.scale_factor()) else {
-        return;
-    };
-    let width = width.clamp(MIN_WIDTH, MAX_WIDTH);
-    *app.state::<UiState>().widget_width.lock().unwrap() = width;
-    let (w, h) = window_size(width, scale);
-    let rect = Rect {
-        x: old.x + (old.w - w) / 2,
-        y: old.y + (old.h - h) / 2,
-        w,
-        h,
-    };
-    let (x, y) = match screen_for(&screens(app), rect) {
-        Some(screen) => snap_to_edge(rect, screen.area),
-        None => (rect.x, rect.y),
-    };
-    set_rect(&window, Rect { x, y, w, h }, 0);
-}
-
-/// Size S / M / L from the menu: applied instantly, and saved.
-#[tauri::command]
-pub fn set_widget_size(app: AppHandle, size: WidgetSize) {
-    resize_in_place(&app, size.width());
-    let _ = app.emit_to(WIDGET, EVENT_WIDGET_RESIZED, ());
-    persist(&app);
-}
-
 /// Compact (clock face only, no key row) on or off, from the menu: the window
 /// changes height around its centre, at once. The widget webview follows the
 /// `compactClock` setting itself, which the menu saves.
@@ -1123,8 +1069,6 @@ pub enum Opening {
 #[serde(rename_all = "camelCase")]
 struct MenuOpen {
     opening: Opening,
-    /// Housing width in logical px, so the menu can tick S / M / L.
-    widget_width: f64,
     /// The widget is minimised: the menu offers "Show clock".
     widget_hidden: bool,
 }
@@ -1240,13 +1184,11 @@ pub fn show_menu(app: &AppHandle, anchor: Anchor) {
             },
             0,
         );
-        let widget_width = widget_width(&handle);
         let _ = window.emit_to(
             MENU,
             EVENT_MENU_OPEN,
             MenuOpen {
                 opening,
-                widget_width,
                 widget_hidden: WIDGET_HIDDEN.load(Ordering::Relaxed),
             },
         );
@@ -1853,13 +1795,6 @@ mod tests {
         // Picked up 5 px inside the right edge and not moved: same size.
         let (r, width) = drag(Handle::E, (1263, 592), (1263, 592));
         assert_eq!((r, (width - 220.0).abs() < 0.5), (START, true));
-    }
-
-    #[test]
-    fn sizes_s_m_l_are_160_220_300() {
-        assert_eq!(WidgetSize::S.width(), 160.0);
-        assert_eq!(WidgetSize::M.width(), 220.0);
-        assert_eq!(WidgetSize::L.width(), 300.0);
     }
 
     // --- Edge snap -------------------------------------------------------------

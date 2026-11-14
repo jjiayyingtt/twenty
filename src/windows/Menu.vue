@@ -10,7 +10,6 @@ import { settings } from "../settings";
 import { easing, reducedMotion } from "../motion";
 import { PRESETS } from "../presets";
 
-type WidgetSize = "s" | "m" | "l";
 type Opening = "up" | "down" | "left" | "right";
 
 interface Item {
@@ -33,8 +32,6 @@ const OPEN_SCALE = 0.95;
 const CLOSE_SCALE = 0.97;
 
 const { snapshot, toggle, setPreset, reset } = useTimer();
-/** The widget's housing width (logical px). */
-const widgetWidth = ref(220);
 const isOpen = ref(false);
 const active = ref(-1); // highlighted item: index into `items`, -1 for none
 const menuEl = ref<HTMLElement>();
@@ -87,23 +84,10 @@ const presetItems = computed<Item[]>(() =>
   })),
 );
 
-const SIZE_WIDTHS: Record<WidgetSize, number> = { s: 160, m: 220, l: 300 };
-
-const sizeItems = computed<Item[]>(() =>
-  (["s", "m", "l"] as const).map((s) => ({
-    id: `size-${s}`,
-    label: s.toUpperCase(),
-    // A size set by dragging an edge may match none of them.
-    checked: Math.round(widgetWidth.value) === SIZE_WIDTHS[s],
-    run: () => invoke("set_widget_size", { size: s }),
-  })),
-);
-
 const otherItems: Item[][] = [
   [
     { id: "settings", label: "Settings", run: () => invoke("open_panel") },
   ],
-  [{ id: "reset", label: "Reset position", run: () => invoke("reset_widget_position") }],
   [{ id: "quit", label: "Quit", run: () => invoke("quit") }],
 ];
 
@@ -121,11 +105,10 @@ const minimiseItem = computed<Item>(() => ({
       : emitTo("widget", "widget://minimise"),
 }));
 
-/** Groups of items, separated by lines. The size items share one row. */
+/** Groups of items, separated by lines. */
 const groups = computed(() => [
   { items: settings.compactClock ? [startItem.value, resetItem.value] : [startItem.value] },
   { items: presetItems.value },
-  { items: sizeItems.value, row: "Size" },
   { items: [compactItem.value, minimiseItem.value] },
   ...otherItems.map((items) => ({ items })),
 ]);
@@ -159,10 +142,9 @@ function towardOrigin(opening: Opening, scale: number) {
 let animation: Animation | undefined;
 let lastOpening: Opening = "down";
 
-function onOpen(opening: Opening, width: number, hidden: boolean) {
+function onOpen(opening: Opening, hidden: boolean) {
   animation?.cancel();
   lastOpening = opening;
-  widgetWidth.value = width;
   widgetHidden.value = hidden;
   active.value = -1;
   isOpen.value = true;
@@ -265,9 +247,8 @@ onMounted(async () => {
   resizes.observe(menuEl.value!);
   window.addEventListener("keydown", onKey);
   unlisten.push(
-    await listen<{ opening: Opening; widgetWidth: number; widgetHidden: boolean }>(
-      "menu://open",
-      (e) => onOpen(e.payload.opening, e.payload.widgetWidth, e.payload.widgetHidden),
+    await listen<{ opening: Opening; widgetHidden: boolean }>("menu://open", (e) =>
+      onOpen(e.payload.opening, e.payload.widgetHidden),
     ),
     await getCurrentWindow().onFocusChanged(({ payload: focused }) => {
       if (!focused) close();
@@ -297,40 +278,21 @@ onBeforeUnmount(() => {
       <template v-for="(group, g) in groups" :key="g">
         <div v-if="g > 0" class="separator" role="separator"></div>
 
-        <div v-if="group.row" class="row">
-          <span class="check"></span>
-          <span class="label">{{ group.row }}</span>
-          <button
-            v-for="item in group.items"
-            :key="item.id"
-            class="segment"
-            role="menuitemradio"
-            :aria-checked="item.checked"
-            :class="{ checked: item.checked, active: indexOf(item) === active }"
-            @mouseenter="active = indexOf(item)"
-            @click="activate(item)"
-          >
-            {{ item.label }}
-          </button>
+        <div
+          v-for="item in group.items"
+          :key="item.id"
+          class="item"
+          :role="item.checked === undefined ? 'menuitem' : 'menuitemradio'"
+          :aria-checked="item.checked"
+          :aria-disabled="item.disabled"
+          :class="{ active: indexOf(item) === active, disabled: item.disabled }"
+          @mouseenter="active = item.disabled ? -1 : indexOf(item)"
+          @click="activate(item)"
+        >
+          <span class="check">{{ item.checked ? "✓" : "" }}</span>
+          <span class="label">{{ item.label }}</span>
+          <span v-if="item.hint" class="hint">{{ item.hint }}</span>
         </div>
-
-        <template v-else>
-          <div
-            v-for="item in group.items"
-            :key="item.id"
-            class="item"
-            :role="item.checked === undefined ? 'menuitem' : 'menuitemradio'"
-            :aria-checked="item.checked"
-            :aria-disabled="item.disabled"
-            :class="{ active: indexOf(item) === active, disabled: item.disabled }"
-            @mouseenter="active = item.disabled ? -1 : indexOf(item)"
-            @click="activate(item)"
-          >
-            <span class="check">{{ item.checked ? "✓" : "" }}</span>
-            <span class="label">{{ item.label }}</span>
-            <span v-if="item.hint" class="hint">{{ item.hint }}</span>
-          </div>
-        </template>
       </template>
     </div>
   </div>
@@ -352,8 +314,7 @@ onBeforeUnmount(() => {
   line-height: 1;
 }
 
-.item,
-.row {
+.item {
   display: flex;
   align-items: center;
   gap: 6px;
@@ -383,23 +344,6 @@ onBeforeUnmount(() => {
 .hint {
   color: var(--text-muted);
   font-variant-numeric: tabular-nums;
-}
-
-.segment {
-  width: 30px;
-  height: 22px;
-  border-radius: 5px;
-  color: var(--text);
-  outline: 1px solid transparent;
-  outline-offset: -1px;
-}
-
-.segment.checked {
-  outline-color: var(--text-muted);
-}
-
-.segment.active {
-  background: var(--item-hover);
 }
 
 .separator {

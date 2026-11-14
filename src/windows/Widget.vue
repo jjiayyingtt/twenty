@@ -39,22 +39,7 @@ const { lifted } = drag;
 // edge, half on its outer plastic margin and half just outside it.
 const HANDLES: Handle[] = ["n", "s", "e", "w", "ne", "nw", "se", "sw"];
 
-// S / M / L from the menu is applied instantly; the content fades in at the
-// new size, which also hides the frame where the window has resized but the
-// page hasn't yet.
-// SPEC-GAP: the spec asks for a 120 ms crossfade. The old size can't be shown
-// once the window has resized, so the new content fades in over 120 ms.
 const housing = ref<HTMLElement>();
-let unlistenResize: UnlistenFn | undefined;
-onMounted(async () => {
-  unlistenResize = await listen("widget://resized", () => {
-    housing.value?.animate([{ opacity: 0 }, { opacity: 1 }], {
-      duration: 120,
-      easing: "linear",
-    });
-  });
-});
-onBeforeUnmount(() => unlistenResize?.());
 
 const state = computed(() => snapshot.value?.state ?? "idle");
 
