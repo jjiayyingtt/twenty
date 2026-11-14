@@ -392,15 +392,23 @@ onBeforeUnmount(() => {
   padding: 18px 20px;
 }
 
-/* If a pane ever scrolls (a large text size), a thin scrollbar in the same
-   plastic rather than the system's. */
+/* When the page scrolls (a short screen or a large text size): a thin, light
+   scrollbar rather than the system's, a little brighter on hover. */
 .pane::-webkit-scrollbar {
-  width: 8px;
+  width: 4px;
+}
+
+.pane::-webkit-scrollbar-track {
+  background: transparent;
 }
 
 .pane::-webkit-scrollbar-thumb {
-  border-radius: 4px;
-  background: var(--channel);
+  border-radius: 2px;
+  background: var(--scrollbar);
+}
+
+.pane::-webkit-scrollbar-thumb:hover {
+  background: var(--scrollbar-hover);
 }
 
 .caption-text {

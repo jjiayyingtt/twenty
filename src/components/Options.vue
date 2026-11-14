@@ -106,6 +106,11 @@ watch(() => props.value, () => nextTick(measure));
   color: var(--text);
 }
 
+/* Hover on an unchosen option: a faint flat highlight where the pill would go. */
+.opt:hover:not([aria-checked="true"]) {
+  background-color: var(--item-hover);
+}
+
 .unit {
   margin-left: 4px;
   color: var(--text-muted);

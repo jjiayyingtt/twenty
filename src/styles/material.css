@@ -142,7 +142,21 @@
     0 0 0 1px var(--lip),
     inset 0 2px 3px var(--well-shadow);
   cursor: pointer;
-  transition: background-color var(--dur-base) linear;
+  transition:
+    background-color var(--dur-base) linear,
+    box-shadow var(--dur-small) linear;
+}
+
+/* Hover: a faint halo round the track, and the knob lightens a touch. */
+.switch:hover {
+  box-shadow:
+    0 0 0 1px var(--lip),
+    0 0 0 3px var(--item-hover),
+    inset 0 2px 3px var(--well-shadow);
+}
+
+.switch:hover::after {
+  filter: brightness(1.15);
 }
 
 /* On: the track lights up (monochrome: brightness only). */
@@ -169,7 +183,9 @@
     inset 0 1px 0 var(--bevel-hi),
     inset 0 -1px 0 var(--bevel-lo),
     0 1px 2px var(--shadow-contact);
-  transition: transform var(--dur-base) var(--ease-settle);
+  transition:
+    transform var(--dur-base) var(--ease-settle),
+    filter var(--dur-small) linear;
 }
 
 .switch[aria-checked="true"]::after {
@@ -194,6 +210,19 @@
   box-shadow:
     0 0 0 1px var(--lip),
     inset 0 1px 2px var(--well-shadow);
+  transition: box-shadow var(--dur-small) linear;
+}
+
+/* Hover: the same faint halo as a switch, and the thumb lightens a touch. */
+.slider:hover::-webkit-slider-runnable-track {
+  box-shadow:
+    0 0 0 1px var(--lip),
+    0 0 0 3px var(--item-hover),
+    inset 0 1px 2px var(--well-shadow);
+}
+
+.slider:hover::-webkit-slider-thumb {
+  filter: brightness(1.15);
 }
 
 .slider::-webkit-slider-thumb {
@@ -214,6 +243,7 @@
     inset 0 -1px 0 var(--bevel-lo),
     0 1px 2px var(--shadow-contact),
     0 2px 5px -1px var(--shadow-drop);
+  transition: filter var(--dur-small) linear;
 }
 
 /* Thin line-art icons, ~1.5 px at any size: a lot of key, a little icon. */
