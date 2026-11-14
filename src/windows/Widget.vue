@@ -247,8 +247,8 @@ const labelVisible = computed(
       <!-- The display: two flip cards recessed into the housing. -->
       <div class="well recessed">
         <!-- Minute rollover: MM starts a beat after SS. -->
-        <!-- SPEC-GAP: audio lives in the widget webview, so only the widget's
-             flips clack; the popup's countdown card flips silently. -->
+        <!-- SPEC-GAP: audio lives in the widget webview; the popup's
+             countdown card asks it to clack (audio://clack). -->
         <FlipCard
           class="card"
           :value="cards.mm"

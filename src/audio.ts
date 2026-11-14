@@ -23,6 +23,8 @@ const CHIME_FILES: Record<Chime, string> = { bell, glass, wood, soft };
 const EVENT_CHIME = "audio://chime";
 /** Sent by the Settings tab's preview buttons. */
 export const EVENT_PREVIEW = "audio://preview";
+/** Sent by the popup when one of its card flips lands. */
+export const EVENT_CLACK = "audio://clack";
 
 /** How many seconds before a chime is due its player is reloaded. */
 const WARM_AT_SECS = 3;
@@ -70,6 +72,9 @@ export async function initAudio() {
   await listen<Snapshot>("timer://state", () => {
     if (settings.flipClack) clacks.forEach((el) => el.load());
   });
+
+  // The popup's countdown card: it has no audio of its own.
+  await listen(EVENT_CLACK, () => clack());
 
   await listen<"breakStart" | "breakEnd">(EVENT_CHIME, (e) =>
     play(loaded[e.payload === "breakStart" ? settings.breakStartChime : settings.breakEndChime]),

@@ -3,6 +3,8 @@
 // this view plays the enter/exit motion and tells Rust when the exit has
 // finished so the window can be hidden.
 import { invoke } from "@tauri-apps/api/core";
+import { emitTo } from "@tauri-apps/api/event";
+import { EVENT_CLACK } from "../audio";
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import FlipCard from "../components/FlipCard.vue";
 import Key from "../components/Key.vue";
@@ -47,7 +49,9 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
     >
       <div v-if="open" class="popup plastic raised">
         <div class="well recessed">
-          <FlipCard class="card" :value="card" />
+          <!-- Each landed flip clacks (if Flip sound is on), played by the
+               widget, which owns the audio. -->
+          <FlipCard class="card" :value="card" @land="emitTo('widget', EVENT_CLACK)" />
         </div>
         <!-- SPEC-GAP: on "Eyes rested" the keys stay (they're part of the
              device) but are disabled. -->
