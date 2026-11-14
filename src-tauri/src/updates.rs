@@ -1,4 +1,4 @@
-//! Updates. Releases are published on GitHub (jjiayying/twenty) by the
+//! Updates. Releases are published on GitHub (jjiayyingtt/twenty) by the
 //! release workflow, each signed with the update key; the app reads the
 //! latest release's `latest.json` (the endpoint in tauri.conf.json) and only
 //! installs what that key signed.
