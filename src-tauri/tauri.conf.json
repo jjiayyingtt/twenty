@@ -1,0 +1,95 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "twenty",
+  "version": "0.1.0",
+  "identifier": "com.twenty.eyecare",
+  "build": {
+    "beforeDevCommand": "pnpm dev",
+    "devUrl": "http://localhost:1420",
+    "beforeBuildCommand": "pnpm build",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "widget",
+        "title": "20-20-20",
+        "width": 268,
+        "height": 184,
+        "visible": false,
+        "decorations": false,
+        "transparent": true,
+        "shadow": false,
+        "alwaysOnTop": true,
+        "skipTaskbar": true,
+        "focus": false,
+        "resizable": false,
+        "maximizable": false,
+        "minimizable": false
+      },
+      {
+        "label": "popup",
+        "title": "20-20-20 break",
+        "url": "index.html?window=popup",
+        "width": 468,
+        "height": 348,
+        "visible": false,
+        "decorations": false,
+        "transparent": true,
+        "shadow": false,
+        "alwaysOnTop": true,
+        "skipTaskbar": true,
+        "focus": false,
+        "resizable": false,
+        "maximizable": false,
+        "minimizable": false
+      },
+      {
+        "label": "panel",
+        "title": "20-20-20",
+        "url": "index.html?window=panel",
+        "width": 420,
+        "height": 580,
+        "visible": false,
+        "decorations": false,
+        "transparent": false,
+        "shadow": true,
+        "resizable": false,
+        "maximizable": false,
+        "skipTaskbar": false,
+        "focus": false
+      },
+      {
+        "label": "menu",
+        "title": "20-20-20 menu",
+        "url": "index.html?window=menu",
+        "width": 240,
+        "height": 420,
+        "visible": false,
+        "decorations": false,
+        "transparent": true,
+        "shadow": false,
+        "alwaysOnTop": true,
+        "skipTaskbar": true,
+        "focus": false,
+        "resizable": false,
+        "maximizable": false,
+        "minimizable": false
+      }
+    ],
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": "all",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ]
+  }
+}

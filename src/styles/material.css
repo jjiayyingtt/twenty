@@ -1,0 +1,243 @@
+/* Soft-Touch Hardware: the shared material and lighting. Sizes that should
+   scale with a window use its `--u` unit (set by each window); bevels and
+   contact shadows stay at fixed hairline sizes. */
+
+/* The plastic: base colour, the large-scale vertical gradient, and grain. */
+.plastic {
+  background-color: var(--surface, var(--housing));
+  background-image:
+    var(--grain),
+    linear-gradient(to bottom, var(--sheen-top), var(--sheen-bottom));
+  background-size:
+    var(--grain-size) var(--grain-size),
+    100% 100%;
+}
+
+/* Raised: faint top highlight and bottom edge, plus a soft wide drop shadow
+   and a tight contact shadow. */
+.raised {
+  box-shadow:
+    inset 0 1px 0 var(--bevel-hi),
+    inset 0 -1px 0 var(--bevel-lo),
+    0 calc(var(--u, 1px) * 4) calc(var(--u, 1px) * 10) calc(var(--u, 1px) * -2) var(--shadow-drop),
+    0 1px 2px var(--shadow-contact);
+}
+
+/* Recessed: a dark lip and the housing's shadow along the top inner edge. */
+.recessed {
+  background-color: var(--well);
+  box-shadow:
+    0 0 0 1px var(--lip),
+    inset 0 2px 4px var(--well-shadow);
+}
+
+/* --- Keys --------------------------------------------------------------------- */
+
+/* A row of keys in a thin dark channel. The row sets the corner radii; the
+   outer keys follow them (inner radius = row radius - channel). */
+.keyrow {
+  --c: calc(var(--u) * 1.5); /* channel width */
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  gap: var(--c);
+  padding: var(--c);
+  background: var(--channel);
+  border-radius: var(--row-r-top) var(--row-r-top) var(--row-r-bottom) var(--row-r-bottom);
+}
+
+.key {
+  --surface: var(--key);
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: calc(var(--u) * 3);
+  min-width: 0;
+  border-radius: calc(var(--row-r-top) - var(--c));
+  background-color: var(--key);
+  background-image:
+    var(--grain),
+    linear-gradient(to bottom, var(--dome-top), var(--dome-bottom));
+  background-size:
+    var(--grain-size) var(--grain-size),
+    100% 100%;
+  /* Domed top, darker base edge for height, tight contact shadow. */
+  box-shadow:
+    inset 0 1px 0 var(--bevel-hi),
+    inset 0 -2px 0 var(--key-base),
+    0 1px 1px var(--shadow-contact);
+  color: var(--icon);
+  cursor: pointer;
+  transition:
+    transform var(--key-release) var(--ease-settle),
+    box-shadow var(--key-release) var(--ease-settle),
+    filter var(--dur-small) linear,
+    color var(--dur-small) linear;
+}
+
+.keyrow > .key:first-child {
+  border-bottom-left-radius: calc(var(--row-r-bottom) - var(--c));
+}
+
+.keyrow > .key:last-child {
+  border-bottom-right-radius: calc(var(--row-r-bottom) - var(--c));
+}
+
+/* Hover: the key brightens very slightly and its icon (and label) lights up. */
+.key:hover:not(:disabled) {
+  filter: brightness(1.05);
+  color: var(--icon-hover);
+}
+
+.key:hover:not(:disabled) .key-label {
+  color: var(--icon-hover);
+}
+
+/* Pressed: down 1 px, base edge gone, contact shadow tighter. */
+.key:active:not(:disabled) {
+  transform: translateY(1px);
+  box-shadow:
+    inset 0 1px 0 var(--bevel-hi),
+    0 0 1px var(--shadow-contact);
+  transition-duration: var(--key-press);
+}
+
+.key:disabled {
+  color: var(--icon-dim);
+  cursor: default;
+}
+
+/* The chosen key in a segmented row stays pressed in: down 1 px, no base
+   edge, its dome shaded from the top instead of lit. */
+.key.is-active,
+.key.is-active:active:not(:disabled) {
+  transform: translateY(1px);
+  background-image:
+    var(--grain),
+    linear-gradient(to bottom, var(--dome-bottom), var(--dome-top));
+  box-shadow:
+    inset 0 1px 2px var(--bevel-lo),
+    0 0 1px var(--shadow-contact);
+  color: var(--text);
+  cursor: default;
+}
+
+.key.is-active .key-label {
+  color: var(--text);
+}
+
+/* --- Switches and sliders ------------------------------------------------------ */
+
+/* A small physical switch: a recessed track with a raised plastic knob. */
+.switch {
+  position: relative;
+  width: 40px;
+  height: 22px;
+  flex: none;
+  border-radius: 11px;
+  background-color: var(--well);
+  box-shadow:
+    0 0 0 1px var(--lip),
+    inset 0 2px 3px var(--well-shadow);
+  cursor: pointer;
+  transition: background-color var(--dur-base) linear;
+}
+
+/* On: the track lights up (monochrome: brightness only). */
+.switch[aria-checked="true"] {
+  background-color: var(--text-muted);
+}
+
+.switch::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background-color: var(--key);
+  background-image:
+    var(--grain),
+    linear-gradient(to bottom, var(--dome-top), var(--dome-bottom));
+  background-size:
+    var(--grain-size) var(--grain-size),
+    100% 100%;
+  box-shadow:
+    inset 0 1px 0 var(--bevel-hi),
+    inset 0 -1px 0 var(--bevel-lo),
+    0 1px 2px var(--shadow-contact);
+  transition: transform var(--dur-base) var(--ease-settle);
+}
+
+.switch[aria-checked="true"]::after {
+  transform: translateX(18px);
+}
+
+/* A slider: a recessed track and a raised thumb. */
+.slider {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 22px;
+  background: transparent;
+  cursor: pointer;
+}
+
+.slider::-webkit-slider-runnable-track {
+  height: 6px;
+  border-radius: 3px;
+  background-color: var(--well);
+  /* The filled part is brighter (set by the page as --fill). */
+  background-image: linear-gradient(to right, var(--text-muted) var(--fill, 0%), transparent var(--fill, 0%));
+  box-shadow:
+    0 0 0 1px var(--lip),
+    inset 0 1px 2px var(--well-shadow);
+}
+
+.slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 16px;
+  height: 16px;
+  margin-top: -5px;
+  border-radius: 50%;
+  background-color: var(--key);
+  background-image:
+    var(--grain),
+    linear-gradient(to bottom, var(--dome-top), var(--dome-bottom));
+  background-size:
+    var(--grain-size) var(--grain-size),
+    100% 100%;
+  box-shadow:
+    inset 0 1px 0 var(--bevel-hi),
+    inset 0 -1px 0 var(--bevel-lo),
+    0 1px 2px var(--shadow-contact),
+    0 2px 5px -1px var(--shadow-drop);
+}
+
+/* Thin line-art icons, ~1.5 px at any size: a lot of key, a little icon. */
+.key svg {
+  width: var(--icon-size, calc(var(--u) * 14));
+  height: var(--icon-size, calc(var(--u) * 14));
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5px;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  overflow: visible;
+}
+
+.key svg * {
+  vector-effect: non-scaling-stroke;
+}
+
+.key-label {
+  font-size: calc(var(--u) * 11);
+  line-height: 1;
+  color: var(--text-muted);
+}
+
+.key:disabled .key-label {
+  color: var(--icon-dim);
+}

@@ -1,0 +1,96 @@
+// Settings, kept in tauri-plugin-store (settings.json) and shared live by every
+// window: a change made anywhere (the Settings tab, or Rust) reaches all of
+// them through the store's change events, so settings take effect at once.
+//
+// Not here: the preset (owned by the timer, which saves it), the widget's
+// position and size (Rust), and launch on startup (the autostart plugin).
+import { load, type Store } from "@tauri-apps/plugin-store";
+import { reactive } from "vue";
+
+export const CHIMES = ["bell", "glass", "wood", "soft"] as const;
+export type Chime = (typeof CHIMES)[number];
+
+export const GOAL_HOURS = [2, 4, 6] as const;
+export type GoalHours = (typeof GOAL_HOURS)[number];
+
+export interface Settings {
+  breakStartChime: Chime;
+  breakEndChime: Chime;
+  /** 0..1 */
+  volume: number;
+  muted: boolean;
+  flipClack: boolean;
+  /** Daily protected-time goal. */
+  goalHours: GoalHours;
+  /** In-app reduced motion (on top of the Windows setting). */
+  reducedMotion: boolean;
+}
+
+export const DEFAULTS: Settings = {
+  breakStartChime: "bell",
+  // Softer than the break-start chime.
+  breakEndChime: "soft",
+  volume: 0.7, // SPEC-GAP: the spec gives no default volume.
+  muted: false,
+  flipClack: false,
+  goalHours: 4,
+  reducedMotion: false,
+};
+
+/** In the app's data folder: %APPDATA%\com.twenty.eyecare\settings.json */
+export const SETTINGS_FILE = "settings.json";
+
+const valid: { [K in keyof Settings]: (v: unknown) => boolean } = {
+  breakStartChime: (v) => CHIMES.includes(v as Chime),
+  breakEndChime: (v) => CHIMES.includes(v as Chime),
+  volume: (v) => typeof v === "number" && v >= 0 && v <= 1,
+  muted: (v) => typeof v === "boolean",
+  flipClack: (v) => typeof v === "boolean",
+  goalHours: (v) => GOAL_HOURS.includes(v as GoalHours),
+  reducedMotion: (v) => typeof v === "boolean",
+};
+
+const isSetting = (key: string): key is keyof Settings => key in DEFAULTS;
+
+/** The live settings. Defaults until `initSettings` has read the store. */
+export const settings = reactive<Settings>({ ...DEFAULTS });
+
+let store: Store | undefined;
+
+/**
+ * Reads the settings and follows changes to them. Missing keys are written
+ * with their defaults so the file always lists every setting; invalid ones
+ * fall back to the default.
+ */
+export async function initSettings() {
+  store = await load(SETTINGS_FILE, { autoSave: false });
+  let missing = false;
+  for (const key of Object.keys(DEFAULTS) as (keyof Settings)[]) {
+    const value = await store.get(key);
+    if (value === undefined) {
+      await store.set(key, DEFAULTS[key]);
+      missing = true;
+    } else if (valid[key](value)) {
+      (settings as Record<string, unknown>)[key] = value;
+    }
+  }
+  if (missing) await store.save();
+
+  await store.onChange((key, value) => {
+    if (isSetting(key) && value !== undefined && valid[key](value)) {
+      (settings as Record<string, unknown>)[key] = value;
+    }
+  });
+}
+
+/**
+ * Changes a setting everywhere (every window follows the store), and saves it
+ * to disk unless `save` is false (a slider mid-drag saves when let go).
+ */
+export async function setSetting<K extends keyof Settings>(key: K, value: Settings[K], save = true) {
+  if (!valid[key](value)) return;
+  settings[key] = value;
+  if (!store) return;
+  await store.set(key, value);
+  if (save) await store.save();
+}

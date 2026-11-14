@@ -1,0 +1,127 @@
+/* Colour, material and motion tokens (SPEC: UI, UI style: Soft-Touch
+   Hardware, Motion). Dark is the base; light overrides below. */
+:root {
+  color-scheme: dark light;
+
+  /* --- Colour: charcoal plastic ------------------------------------------ */
+  --housing: #0e0e10;
+  --key: #18191c; /* keys: the same plastic, a touch lighter */
+  --well: #070708; /* the recessed display well */
+  --channel: #050506; /* thin dark channels between parts */
+  --flap: #2a2b30;
+  /* Flaps: lighter at the top of the card, darker at the bottom, and a
+     faint crease either side of the hinge. */
+  --flap-top: rgba(255, 255, 255, 0.05);
+  --flap-bottom: rgba(0, 0, 0, 0.14);
+  --crease: rgba(0, 0, 0, 0.3);
+  --digit: #d9dae0;
+  --digit-dim: #83848c; /* >= 3.2:1 anywhere on the flap's gradient */
+  --hinge: #0a0a0b;
+  --text: var(--digit);
+  --text-muted: var(--digit-dim);
+  --icon: #d4d5db; /* thin white line art */
+  --icon-hover: #ffffff;
+  --icon-dim: #5d5e65;
+  --item-hover: rgba(255, 255, 255, 0.06); /* flat list highlight */
+
+  /* --- Material ------------------------------------------------------------
+     Fine sandblasted grain: SVG fractal noise, desaturated, at ~7% (dark).
+     A fixed pixel size, never scaled with the widget and never animated. */
+  --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23g)' opacity='0.07'/%3E%3C/svg%3E");
+  --grain-size: 160px;
+  /* Large-scale vertical gradient: a little lighter at the top. */
+  --sheen-top: rgba(255, 255, 255, 0.035);
+  --sheen-bottom: rgba(0, 0, 0, 0.08);
+  /* Key domes: lighter at the top. */
+  --dome-top: rgba(255, 255, 255, 0.05);
+  --dome-bottom: rgba(0, 0, 0, 0.1);
+
+  /* --- Light: one soft source, above and slightly left ------------------- */
+  --bevel-hi: rgba(255, 255, 255, 0.07); /* top edge of raised parts */
+  --bevel-lo: rgba(0, 0, 0, 0.45); /* bottom edge */
+  --key-base: rgba(0, 0, 0, 0.5); /* a key's darker base edge */
+  --shadow-drop: rgba(0, 0, 0, 0.45); /* soft, wide */
+  --shadow-contact: rgba(0, 0, 0, 0.6); /* tight, at the base */
+  --lip: rgba(0, 0, 0, 0.75); /* edge of a recess */
+  --well-shadow: rgba(0, 0, 0, 0.7); /* the housing shading the opening */
+
+  /* --- Easing -------------------------------------------------------------- */
+  --ease-gravity: cubic-bezier(0.55, 0, 1, 0.45); /* flap falling */
+  --ease-settle: cubic-bezier(0.2, 0.8, 0.2, 1); /* arrivals */
+  --ease-exit: cubic-bezier(0.4, 0, 1, 1); /* departures */
+
+  /* --- Durations ----------------------------------------------------------- */
+  --dur-quick: 80ms;
+  --dur-small: 120ms;
+  --dur-base: 200ms;
+  --dur-flip: 460ms; /* = fall + land + bounce below */
+  --dur-slow: 400ms;
+  --dur-popup-enter: 240ms;
+  --dur-popup-exit: 160ms;
+
+  /* Flip card. Read once by src/motion.ts; tune here. */
+  --flip-fall: 260ms; /* top flap 0deg -> -90deg */
+  --flip-land: 80ms; /* bottom flap 90deg -> 0deg */
+  --flip-bounce: 120ms; /* overshoot and settle */
+  --flip-bounce-angle: 12deg;
+  --flip-shade: 0.2; /* how far the lower card darkens */
+  --flip-rollover-delay: 40ms; /* MM starts this long after SS */
+  --flip-perspective: 4; /* x card height */
+
+  /* Spring (spring-snap): edge snap. */
+  --spring-stiffness: 300;
+  --spring-damping: 28;
+
+  /* Blocked preset change: the Preset key's icon wiggles +-4deg, 2 cycles. */
+  --wiggle-angle: 4deg;
+  --wiggle-duration: 200ms;
+
+  /* Keys: pressed in 60 ms, back out in 120 ms. */
+  --key-press: 60ms;
+  --key-release: 120ms;
+
+  /* Preset wind: fast flips decelerating over this long, then a full flip. */
+  --wind-duration: 600ms;
+  --wind-max-flips: 15;
+
+  /* Preset label: in, hold, out. */
+  --label-in: 200ms;
+  --label-hold: 1500ms;
+  --label-out: 240ms;
+}
+
+/* Warm cream plastic. Shadows are tinted warm (brownish grey), never black. */
+@media (prefers-color-scheme: light) {
+  :root {
+    --housing: #ebe6dc;
+    --key: #f1ede5;
+    --well: #d6cfc2;
+    --channel: #b9b1a2;
+    --flap: #f8f6f1;
+    --flap-top: rgba(255, 255, 255, 0.6);
+    --flap-bottom: rgba(110, 88, 60, 0.07);
+    --crease: rgba(110, 88, 60, 0.08);
+    --digit: #2b2c30;
+    /* >= 3.4:1 anywhere on the flap, including its darker bottom and crease. */
+    --digit-dim: #6c6d73;
+    --hinge: #cfc8bb;
+    --icon: #3b3a37; /* graphite line art */
+    --icon-hover: #141312; /* on cream, "brighter" means more contrast */
+    --icon-dim: #a9a296;
+    --item-hover: rgba(90, 70, 45, 0.08);
+
+    --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23g)' opacity='0.04'/%3E%3C/svg%3E");
+    --sheen-top: rgba(255, 255, 255, 0.35);
+    --sheen-bottom: rgba(110, 88, 60, 0.06);
+    --dome-top: rgba(255, 255, 255, 0.55);
+    --dome-bottom: rgba(110, 88, 60, 0.06);
+
+    --bevel-hi: rgba(255, 255, 255, 0.8);
+    --bevel-lo: rgba(110, 88, 60, 0.18);
+    --key-base: rgba(110, 88, 60, 0.22);
+    --shadow-drop: rgba(85, 66, 42, 0.22);
+    --shadow-contact: rgba(85, 66, 42, 0.32);
+    --lip: rgba(85, 66, 42, 0.3);
+    --well-shadow: rgba(85, 66, 42, 0.35);
+  }
+}
