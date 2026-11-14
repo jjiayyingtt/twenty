@@ -244,9 +244,25 @@ onBeforeUnmount(() => {
 
         <!-- The pointer: the plain system arrow, a little enlarged. -->
         <div v-if="scene.pointer.visible" class="pointer" :style="pointerStyle">
-          <svg class="cue" viewBox="0 0 10 6" :style="{ opacity: scene.scrollCue }">
-            <path d="M1 5l4-4 4 4" />
-          </svg>
+          <!-- One notch of scroll: a little plastic chip by the pointer with
+               a mouse whose wheel rolls up, under an up chevron. -->
+          <div
+            class="scroll-chip"
+            :style="{
+              opacity: scene.scrollCue,
+              transform: `translateY(${4 - 4 * scene.scrollCue}px)`,
+            }"
+          >
+            <svg viewBox="0 0 16 26">
+              <path class="chev" d="M4.5 4.5L8 1.5l3.5 3" />
+              <rect x="3" y="8" width="10" height="16" rx="5" />
+              <path
+                class="wheel"
+                d="M8 12v3"
+                :style="{ transform: `translateY(${-2 * scene.scrollCue}px)` }"
+              />
+            </svg>
+          </div>
           <svg class="arrow" viewBox="0 0 13 20">
             <path d="M1 1v15.5l4-3.6 2.6 5.8 2.6-1.1-2.6-5.7h5.4z" />
           </svg>
@@ -472,18 +488,39 @@ onBeforeUnmount(() => {
   filter: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.4));
 }
 
-/* One scroll notch: a small chevron above the pointer. */
-.cue {
+/* One scroll notch: a small plastic chip up and to the right of the pointer,
+   like the app's tooltips, holding a mouse with its wheel rolling up. */
+.scroll-chip {
   position: absolute;
-  left: -4px;
-  top: -14px;
-  width: 10px;
-  height: 6px;
+  left: 18px;
+  top: -30px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 36px;
+  border-radius: 9px;
+  background-color: var(--key);
+  background-image: linear-gradient(to bottom, var(--dome-top), var(--dome-bottom));
+  box-shadow:
+    inset 0 1px 0 var(--bevel-hi),
+    0 2px 8px rgba(0, 0, 0, 0.45);
+  color: var(--text);
+}
+
+.scroll-chip svg {
+  width: 16px;
+  height: 26px;
   fill: none;
-  stroke: #fff;
+  stroke: currentColor;
   stroke-width: 1.4;
   stroke-linecap: round;
   stroke-linejoin: round;
+  overflow: visible;
+}
+
+.scroll-chip .chev {
+  stroke-width: 1.6;
 }
 
 /* Over the clip: drag the window by its top; a quiet round close button. */

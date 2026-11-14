@@ -233,10 +233,16 @@ const startAndBreak: Clip = {
 
 const C2 = { x: 126, y: 30, u: 1, rest: [318, 170] as [number, number] };
 
-/** One notch of scroll over the pointer: a short cue above it. */
+/** One notch of scroll: the scroll chip comes in by the pointer, the wheel
+ *  rolls, and it fades once the clock has started to change. */
 async function notch(s: Scene, signal: AbortSignal) {
-  await tween(140, (k) => (s.scrollCue = k), signal, easeOut);
-  await tween(260, (k) => (s.scrollCue = 1 - k), signal, easeIn);
+  await tween(180, (k) => (s.scrollCue = k), signal, easeOut);
+  await wait(320, signal);
+}
+
+/** The scroll chip fading away (while the clock winds). */
+function notchDone(s: Scene, signal: AbortSignal) {
+  tween(260, (k) => (s.scrollCue = 1 - k), signal, easeIn).catch(() => {});
 }
 
 const scrollPreset: Clip = {
@@ -258,11 +264,13 @@ const scrollPreset: Clip = {
     // ...and so does a notch of scroll.
     await notch(s, signal);
     s.clock.minutes = 45;
+    notchDone(s, signal);
     await windTo(s, 30, "00", 45, signal);
     await wait(700, signal);
     // And back down to where it started.
     await notch(s, signal);
     s.clock.minutes = 20;
+    notchDone(s, signal);
     await windTo(s, 45, "00", 20, signal);
     await wait(500, signal);
     await moveTo(s.pointer, C2.rest[0], C2.rest[1], signal);
