@@ -1,24 +1,17 @@
 # twenty
 
 **twenty** is a small flip-clock that sits on your Windows desktop and
-reminds you to rest your eyes.
-
-It follows the **20-20-20 rule**: every 20 minutes, look at something about
-20 feet (6 m) away for 20 seconds. Focusing on a screen for a long time
-tires the eye muscles; short, regular breaks give them a rest.
-
-The clock counts down your focus time. When it reaches zero, a break popup
-counts down your rest, then the clock is ready for the next round. It stays
-on top of other windows but never takes the keyboard from the app you're
-typing in.
+reminds you to rest your eyes. It follows the **20-20-20 rule**: every
+20 minutes, look at something about 20 feet (6 m) away for 20 seconds.
 
 ## What it does
 
-- **A flip clock on your desktop.** Always on top, never steals focus. Drag it
+- **A flip clock on your desktop.** It stays on top of your windows. Drag it
   anywhere and it snaps to the nearest screen edge; drag an edge or corner to
   resize it. It remembers where you left it.
-- **Four presets.** The break lasts as many seconds as the focus block lasts
-  minutes:
+- **Four presets.** Though the app recommends you rest every 20 minutes, it
+  also understands if you need to focus for longer. The break lasts as many
+  seconds as the focus block lasts minutes:
 
   | Preset     | Focus  | Break |
   | ---------- | ------ | ----- |
@@ -27,10 +20,10 @@ typing in.
   | Deep focus | 45 min | 45 s  |
   | Marathon   | 60 min | 60 s  |
 
-- **A break popup.** It counts down the break, with Skip and Snooze (2, 5, 10
-  or 15 minutes). A chime marks the start and end of each break. You can also
-  have every screen dimmed during breaks, and choose what a click outside the
-  popup does (nothing, skip, snooze, or block clicks until the break ends).
+- **A break popup.** It counts down the break, with Skip and Snooze. A chime
+  marks the start and end of each break. You can also have every screen
+  dimmed during breaks, and choose what a click outside the popup does
+  (nothing, skip, snooze, or block clicks until the break ends).
 - **Compact and minimised.** Compact shows just the clock face. Minimise sends
   the clock into the system tray; the timer keeps running and breaks still pop
   up.
