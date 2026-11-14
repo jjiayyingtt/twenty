@@ -300,10 +300,11 @@ const labelVisible = computed(
           </svg>
         </Key>
         <Key label="Menu" @press="openMenu">
-          <svg viewBox="0 0 24 24">
-            <circle cx="6.5" cy="12" r="1.3" />
-            <circle cx="12" cy="12" r="1.3" />
-            <circle cx="17.5" cy="12" r="1.3" />
+          <!-- ⋯ drawn as round-capped strokes, so the dots have the same light
+               weight as the other keys' line art (filled circles looked heavy;
+               three lines looked like a square at this size). -->
+          <svg class="dots" viewBox="0 0 24 24">
+            <path d="M6 12h.01M12 12h.01M18 12h.01" />
           </svg>
         </Key>
       </div>
@@ -426,9 +427,10 @@ const labelVisible = computed(
   height: calc(var(--u) * 38);
 }
 
-.keyrow circle {
-  fill: currentColor;
-  stroke: none;
+/* The Menu key's dots: a little heavier than the 1.5 px lines so they read as
+   dots, still light. */
+.keyrow .dots {
+  stroke-width: 2.2px;
 }
 
 /* Resize handles. The housing sits at (24, 24) in the window and is
