@@ -25,6 +25,8 @@ import trayLight from "../../src-tauri/icons/tray/light-taskbar/idle.png";
 /** The window's size at 100% Windows text size (CSS px). */
 const WIDTH = 560;
 const HEIGHT = 400;
+/** The transparent margin around the panel (.window-frame), for its shadow. */
+const FRAME = 16;
 /** The clip is drawn at STAGE_W x STAGE_H and scaled to the window's width. */
 const ZOOM = WIDTH / STAGE_W;
 
@@ -164,7 +166,12 @@ function onKey(e: KeyboardEvent) {
 async function fitSize() {
   const win = getCurrentWindow();
   const textScale = devicePixelRatio / (await win.scaleFactor());
-  await win.setSize(new LogicalSize(Math.round(WIDTH * textScale), Math.round(HEIGHT * textScale)));
+  await win.setSize(
+    new LogicalSize(
+      Math.round((WIDTH + 2 * FRAME) * textScale),
+      Math.round((HEIGHT + 2 * FRAME) * textScale),
+    ),
+  );
 }
 
 let unlisten: UnlistenFn | undefined;
@@ -187,7 +194,10 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="intro plastic">
+  <!-- The panel, drawn with the clock's 20 px corner inside a transparent
+       margin (see .window-frame in material.css). -->
+  <div class="window-frame">
+  <div class="intro window-panel plastic">
     <!-- The clip, edge to edge: a little desk with the real clock on it. -->
     <section class="stage" :style="{ height: `${STAGE_H * ZOOM}px` }" aria-hidden="true">
       <!-- Drawn at its own size, scaled up to the window's width. -->
@@ -308,6 +318,7 @@ onBeforeUnmount(() => {
       </div>
     </footer>
   </div>
+  </div>
 </template>
 
 <style scoped>
@@ -315,8 +326,6 @@ onBeforeUnmount(() => {
   --u: 1px; /* material.css sizes keys in units; here a unit is a CSS px */
   display: flex;
   flex-direction: column;
-  height: 100vh;
-  overflow: hidden;
   color: var(--text);
   font-size: 13px;
   user-select: none;

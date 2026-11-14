@@ -31,6 +31,8 @@ import {
 /** The panel's size at 100% Windows text size (CSS px). */
 const WIDTH = 420;
 const HEIGHT = 600;
+/** The transparent margin around the panel (.window-frame), for its shadow. */
+const FRAME = 16;
 
 const win = getCurrentWindow();
 const page = ref<HTMLElement>();
@@ -143,12 +145,14 @@ const MAX_SCREEN_SHARE = 0.7;
 async function fitSize() {
   const scale = await win.scaleFactor();
   const textScale = devicePixelRatio / scale;
-  let height = HEIGHT * textScale;
+  let height = (HEIGHT + 2 * FRAME) * textScale;
   const monitor = await currentMonitor();
   if (monitor) {
     height = Math.min(height, (monitor.workArea.size.height / monitor.scaleFactor) * MAX_SCREEN_SHARE);
   }
-  await win.setSize(new LogicalSize(Math.round(WIDTH * textScale), Math.round(height)));
+  await win.setSize(
+    new LogicalSize(Math.round((WIDTH + 2 * FRAME) * textScale), Math.round(height)),
+  );
 }
 
 function show() {
@@ -175,7 +179,10 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="panel plastic">
+  <!-- The panel, drawn with the clock's 20 px corner inside a transparent
+       margin (see .window-frame in material.css). -->
+  <div class="window-frame">
+  <div class="panel window-panel plastic">
     <!-- Custom title bar: drag anywhere on it; minimise and close. -->
     <header class="titlebar" data-tauri-drag-region>
       <!-- On the gestures page: a back arrow to Settings. -->
@@ -367,6 +374,7 @@ onBeforeUnmount(() => {
       </div>
     </div>
   </div>
+  </div>
 </template>
 
 <style scoped>
@@ -374,7 +382,6 @@ onBeforeUnmount(() => {
   --u: 1px; /* material.css sizes keys in units; here a unit is a CSS px */
   display: flex;
   flex-direction: column;
-  height: 100vh;
   color: var(--text);
   font-size: 13px;
   user-select: none;

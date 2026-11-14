@@ -279,3 +279,26 @@
 .key:disabled .key-label {
   color: var(--icon-dim);
 }
+
+/* --- Panel windows (Settings, Introduction) -------------------------------------- */
+
+/* Windows 11 only rounds its windows ~8 px, so these windows are transparent
+   and draw themselves: the panel sits in a 16 px margin (FRAME in the views,
+   added to the window's size) with the clock housing's 20 px corner and its
+   raised shadow. The margin is still part of the window. */
+.window-frame {
+  height: 100vh;
+  padding: 16px;
+}
+
+.window-panel {
+  height: 100%;
+  overflow: hidden;
+  border-radius: 20px;
+  box-shadow:
+    inset 0 1px 0 var(--bevel-hi),
+    inset 0 -1px 0 var(--bevel-lo),
+    0 0 0 1px rgba(0, 0, 0, 0.35),
+    0 6px 14px -4px var(--shadow-drop),
+    0 1px 2px var(--shadow-contact);
+}
