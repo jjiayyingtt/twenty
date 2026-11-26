@@ -50,8 +50,9 @@ export const DEFAULTS: Settings = {
   flipClack: false,
   snoozeMinutes: 5,
   reducedMotion: false,
-  // Off by default: the spec's popup doesn't dim the screen.
-  dimScreen: false,
+  // On by default: the dim makes the break hard to miss and nudges the eyes
+  // away from the screen.
+  dimScreen: true,
   // Nothing by default: clicks outside the popup reach the apps under it.
   clickOutside: "nothing",
   compactClock: false,

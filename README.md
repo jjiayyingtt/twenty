@@ -21,9 +21,9 @@ reminds you to rest your eyes. It follows the **20-20-20 rule**: every
   | Marathon   | 60 min | 60 s  |
 
 - **A break popup.** It counts down the break, with Skip and Snooze. A chime
-  marks the start and end of each break. You can also have every screen
-  dimmed during breaks, and choose what a click outside the popup does
-  (nothing, skip, snooze, or block clicks until the break ends).
+  marks the start and end of each break, and every screen dims behind the
+  popup (you can turn this off). You can also choose what a click outside the
+  popup does (nothing, skip, snooze, or block clicks until the break ends).
 - **Compact and minimised.** Compact shows just the clock face. Minimise sends
   the clock into the system tray; the timer keeps running and breaks still pop
   up.
