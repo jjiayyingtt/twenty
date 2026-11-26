@@ -6,6 +6,7 @@
 //! The window-level helpers do nothing for a window without a native handle.
 
 use std::ffi::c_void;
+use std::sync::OnceLock;
 
 use tauri::WebviewWindow;
 
@@ -28,6 +29,12 @@ pub(super) const WS_EX_TRANSPARENT: isize = 0x0000_0020;
 pub(super) const WS_EX_TOOLWINDOW: isize = 0x0000_0080;
 pub(super) const WS_EX_APPWINDOW: isize = 0x0004_0000;
 pub(super) const WS_EX_LAYERED: isize = 0x0008_0000;
+const EVENT_SYSTEM_FOREGROUND: u32 = 0x0003;
+const WINEVENT_OUTOFCONTEXT: u32 = 0x0000;
+const WINEVENT_SKIPOWNPROCESS: u32 = 0x0002;
+
+/// A WinEvent hook's callback: (hook, event, hwnd, object, child, thread, time).
+type WinEventProc = unsafe extern "system" fn(Hwnd, u32, Hwnd, i32, i32, u32, u32);
 
 /// For a position or size that SWP_NOMOVE or SWP_NOSIZE tells Windows to ignore.
 const IGNORED: Rect = Rect { x: 0, y: 0, w: 0, h: 0 };
@@ -41,6 +48,16 @@ unsafe extern "system" {
     fn GetWindowRect(hwnd: Hwnd, rect: *mut WinRect) -> i32;
     fn GetCursorPos(point: *mut WinPoint) -> i32;
     fn GetAsyncKeyState(key: i32) -> i16;
+    fn GetClassNameW(hwnd: Hwnd, name: *mut u16, max: i32) -> i32;
+    fn SetWinEventHook(
+        event_min: u32,
+        event_max: u32,
+        module: Hwnd,
+        callback: WinEventProc,
+        process: u32,
+        thread: u32,
+        flags: u32,
+    ) -> Hwnd;
     fn SetWindowPos(
         hwnd: Hwnd,
         insert_after: Hwnd,
@@ -90,7 +107,7 @@ pub(super) fn cursor_pos() -> Option<(i32, i32)> {
 pub(crate) struct Win(Hwnd);
 
 // SAFETY: a window handle is only an identifier; the calls made with it here
-// (visibility, rect) may come from any thread.
+// (visibility, rect, raising it) may come from any thread.
 unsafe impl Send for Win {}
 
 impl Win {
@@ -118,7 +135,7 @@ impl Win {
 
     /// Moves an already visible window to the top of the always-on-top
     /// windows, without activating it.
-    pub(super) fn raise_topmost(self) {
+    pub(crate) fn raise_topmost(self) {
         self.set_pos(
             HWND_TOPMOST as Hwnd,
             IGNORED,
@@ -244,6 +261,68 @@ pub(super) fn restyle_and_show_topmost(
             HWND_TOPMOST as Hwnd,
             rect,
             SWP_NOACTIVATE | SWP_SHOWWINDOW | SWP_FRAMECHANGED,
+        );
+    }
+}
+
+/// The shell's own pop-ups (Start, search, notifications, quick settings,
+/// the tray overflow, task view, the taskbar's menus). They're always-on-top
+/// windows too, and coming to the front over the app's windows is what
+/// they're for, so they're left there.
+const SHELL_POPUPS: [&str; 10] = [
+    "Windows.UI.Core.CoreWindow",
+    "XamlExplorerHostIslandWindow",
+    "ControlCenterWindow",
+    "Shell_InputSwitchTopLevelWindow",
+    "TopLevelWindowForOverflowXamlIsland",
+    "NotifyIconOverflowWindow",
+    "MultitaskingViewFrame",
+    "ForegroundStaging",
+    "TaskListThumbnailWnd",
+    "Xaml_WindowedPopupClass",
+];
+
+fn class_name(hwnd: Hwnd) -> String {
+    let mut buf = [0u16; 128];
+    let len = unsafe { GetClassNameW(hwnd, buf.as_mut_ptr(), buf.len() as i32) };
+    String::from_utf16_lossy(&buf[..len.max(0) as usize])
+}
+
+static ON_FOREGROUND: OnceLock<Box<dyn Fn() + Send + Sync>> = OnceLock::new();
+
+unsafe extern "system" fn foreground_changed(
+    _hook: Hwnd,
+    _event: u32,
+    hwnd: Hwnd,
+    _object: i32,
+    _child: i32,
+    _thread: u32,
+    _time: u32,
+) {
+    if hwnd.is_null() || SHELL_POPUPS.contains(&class_name(hwnd).as_str()) {
+        return;
+    }
+    if let Some(callback) = ON_FOREGROUND.get() {
+        callback();
+    }
+}
+
+/// Calls `callback` whenever another app's window comes to the front (not
+/// this app's own, nor one of the shell's pop-ups). Set once, on the main
+/// thread: the hook's calls arrive through that thread's message loop.
+pub(super) fn on_other_app_foreground(callback: impl Fn() + Send + Sync + 'static) {
+    if ON_FOREGROUND.set(Box::new(callback)).is_err() {
+        return;
+    }
+    unsafe {
+        SetWinEventHook(
+            EVENT_SYSTEM_FOREGROUND,
+            EVENT_SYSTEM_FOREGROUND,
+            std::ptr::null_mut(),
+            foreground_changed,
+            0,
+            0,
+            WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS,
         );
     }
 }

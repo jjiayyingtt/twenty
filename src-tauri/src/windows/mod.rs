@@ -181,6 +181,40 @@ pub fn hide_from_alt_tab(app: &AppHandle) {
     }
 }
 
+/// Keeps the clock (and the break popup with its dim) above other apps'
+/// always-on-top windows. Windows stacks always-on-top windows by which was
+/// brought forward last, so activating another one (the taskbar, or an app's
+/// own always-on-top window) could cover the clock until it was moved. Now
+/// they're raised again, without taking focus, whenever another app comes to
+/// the front.
+const RAISE_AFTER: [std::time::Duration; 2] = [
+    std::time::Duration::from_millis(40),
+    std::time::Duration::from_millis(260),
+];
+
+pub fn keep_on_top(app: &AppHandle) {
+    let app = app.clone();
+    win32::on_other_app_foreground(move || {
+        // Bottom to top: the dim goes under the popup.
+        let wins: Vec<win32::Win> = [WIDGET, OVERLAY, POPUP]
+            .iter()
+            .filter_map(|label| app.get_webview_window(label).as_ref().and_then(win32::Win::of))
+            .filter(|win| win.is_visible())
+            .collect();
+        // Not straight away: Windows finishes bringing the other window
+        // forward just after telling us, which would put it back on top. A
+        // quick raise, then a later one in case that took longer.
+        std::thread::spawn(move || {
+            for wait in RAISE_AFTER {
+                std::thread::sleep(wait);
+                for win in &wins {
+                    win.raise_topmost();
+                }
+            }
+        });
+    });
+}
+
 /// Hides a window whether it was shown through Win32 (widget, popup, menu)
 /// or Tauri (panel): Tauri's `hide()` does nothing for a window it thinks is
 /// already hidden.

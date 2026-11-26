@@ -77,6 +77,7 @@ pub fn run() {
             windows::init_tip(app.handle());
             pinch::spawn(app.handle().clone());
             windows::hide_from_alt_tab(app.handle());
+            windows::keep_on_top(app.handle());
             windows::restore_widget(app.handle());
             tray::create(app.handle())?;
             // The first launch opens the introduction.
