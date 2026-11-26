@@ -31,9 +31,10 @@ reminds you to rest your eyes. It follows the **20-20-20 rule**: every
   normal → compact → minimised, and pinch out to come back. Let go early to
   cancel.
 - **Tray icon.** Click to start or pause; right-click for the menu.
-- **Settings.** Chimes, volume, mute, a flip sound, reduced motion, launch on
-  startup, and a page listing every gesture and shortcut. Light and dark
-  follow your Windows theme.
+- **Settings.** Chimes, volume, mute, a flip sound, starting the next timer
+  automatically after a break, reduced motion, launch on startup, and a page
+  listing every gesture and shortcut. Light and dark follow your Windows
+  theme.
 
 ## Install
 

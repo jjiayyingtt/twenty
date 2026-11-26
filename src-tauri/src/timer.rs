@@ -94,6 +94,9 @@ pub enum Effect {
     ShowPopup,
     HidePopup,
     Chime(Chime),
+    /// A break has ended (run out, or skipped): the runtime starts the next
+    /// focus block if "Start next block automatically" is on.
+    BreakOver,
 }
 
 /// What every window renders from. Payload of both timer events and of
@@ -255,7 +258,7 @@ impl Timer {
             return vec![];
         }
         self.go_idle();
-        vec![Effect::HidePopup]
+        vec![Effect::HidePopup, Effect::BreakOver]
     }
 
     /// Break → Snoozed.
@@ -306,7 +309,7 @@ impl Timer {
             }
             State::Rested => {
                 self.go_idle();
-                vec![Effect::HidePopup]
+                vec![Effect::HidePopup, Effect::BreakOver]
             }
             State::Idle | State::Paused => vec![],
         }
@@ -388,6 +391,11 @@ fn apply(app: &AppHandle, op: impl FnOnce(&mut Timer, Instant) -> Vec<Effect>) -
             Effect::ShowPopup => windows::show_popup(app),
             Effect::HidePopup => windows::hide_popup(app),
             Effect::Chime(chime) => play_chime(app, chime),
+            Effect::BreakOver => {
+                if auto_start_next(app) {
+                    return apply(app, Timer::start);
+                }
+            }
         }
     }
     next
@@ -456,6 +464,18 @@ pub fn snooze_break(app: AppHandle) -> Snapshot {
 // Preset key, the menu and Settings all change the same one).
 const KEY_PRESET: &str = "preset";
 const KEY_SNOOZE_MINUTES: &str = "snoozeMinutes";
+const KEY_AUTO_START_NEXT: &str = "autoStartNext";
+
+/// Whether a focus block starts by itself when a break ends (off unless
+/// turned on in Settings). Read when the break ends, so a change applies to
+/// the next one.
+fn auto_start_next(app: &AppHandle) -> bool {
+    app.store(SETTINGS_FILE)
+        .ok()
+        .and_then(|store| store.get(KEY_AUTO_START_NEXT))
+        .and_then(|v| v.as_bool())
+        .unwrap_or(false)
+}
 
 /// The Settings tab's snooze length (5 minutes unless changed).
 fn snooze_minutes(app: &AppHandle) -> u64 {
@@ -671,8 +691,9 @@ mod tests {
 
         let effects = advance(&mut timer, &mut now, Duration::from_millis(200));
         assert_eq!(timer.state, State::Idle);
-        assert_eq!(effects, vec![Effect::HidePopup]);
-        // Never starts on its own after a break.
+        assert_eq!(effects, vec![Effect::HidePopup, Effect::BreakOver]);
+        // The timer itself never starts after a break; the runtime does, on
+        // BreakOver, when that's turned on.
         assert_eq!(advance(&mut timer, &mut now, secs(60)), vec![]);
         assert_eq!(timer.state, State::Idle);
         assert_eq!(timer.snapshot(now).remaining_secs, 20 * 60);
@@ -686,7 +707,7 @@ mod tests {
 
         let effects = timer.skip_break(now);
         assert_eq!(timer.state, State::Idle);
-        assert_eq!(effects, vec![Effect::HidePopup]);
+        assert_eq!(effects, vec![Effect::HidePopup, Effect::BreakOver]);
     }
 
     #[test]

@@ -391,6 +391,17 @@ onBeforeUnmount(() => {
               />
             </div>
 
+            <div class="row">
+              <span class="label" v-tip="'When a break ends or is skipped, the next focus block starts by itself'">Auto-start next timer</span>
+              <button
+                class="switch"
+                role="switch"
+                :aria-checked="settings.autoStartNext"
+                aria-label="Auto-start next timer"
+                @click="setSetting('autoStartNext', !settings.autoStartNext)"
+              ></button>
+            </div>
+
             <h2 class="group">General</h2>
             <div class="row">
               <span class="label">Reduced motion</span>

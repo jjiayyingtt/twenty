@@ -37,6 +37,8 @@ export interface Settings {
   dimScreen: boolean;
   /** A click outside the popup during a break: nothing, skip, snooze, or block. */
   clickOutside: ClickOutside;
+  /** When a break ends (or is skipped), the next focus block starts by itself. */
+  autoStartNext: boolean;
   /** The widget shows only the clock face, without its key row. */
   compactClock: boolean;
 }
@@ -55,6 +57,8 @@ export const DEFAULTS: Settings = {
   dimScreen: true,
   // Nothing by default: clicks outside the popup reach the apps under it.
   clickOutside: "nothing",
+  // Off by default: each block starts with a click, as before.
+  autoStartNext: false,
   compactClock: false,
 };
 
@@ -71,6 +75,7 @@ const valid: { [K in keyof Settings]: (v: unknown) => boolean } = {
   reducedMotion: (v) => typeof v === "boolean",
   dimScreen: (v) => typeof v === "boolean",
   clickOutside: (v) => CLICK_OUTSIDE.includes(v as ClickOutside),
+  autoStartNext: (v) => typeof v === "boolean",
   compactClock: (v) => typeof v === "boolean",
 };
 
