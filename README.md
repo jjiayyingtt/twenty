@@ -149,16 +149,21 @@ key, and the app only installs what that key signed.
 
 To release:
 
-1. Raise `version` in `src-tauri/tauri.conf.json` (e.g. `0.2.0`), and commit.
-2. Tag that commit to match and push the tag:
+1. Raise `version` (e.g. to `0.3.0`) in `src-tauri/tauri.conf.json`,
+   `package.json` and `src-tauri/Cargo.toml`.
+2. Add a `## 0.3.0 (date)` section at the top of [CHANGELOG.md](CHANGELOG.md)
+   listing what changed, and commit.
+3. Tag that commit to match and push it with the tag:
 
    ```sh
-   git tag v0.2.0
-   git push origin v0.2.0
+   git tag v0.3.0
+   git push origin main v0.3.0
    ```
 
 GitHub Actions (`.github/workflows/release.yml`) then builds the installers,
-signs the update and publishes the release with `latest.json`.
+signs the update and publishes the release with `latest.json`, using that
+CHANGELOG.md section as the release notes. Without the section, the build
+stops before publishing anything.
 
 The key lives outside the repo, in `%USERPROFILE%\.tauri\`
 (`twenty-updater.key` and its password), and in the repo's secrets
