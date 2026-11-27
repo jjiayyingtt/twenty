@@ -40,10 +40,10 @@ reminds you to rest your eyes. It follows the **20-20-20 rule**: every
 
 ### With the installer
 
-1. Get the installer (see [Building the installer](#building-the-installer)
-   to make one):
-   - `twenty_0.1.0_x64-setup.exe` (recommended), or
-   - `twenty_0.1.0_x64_en-US.msi` (for managed / IT installs).
+1. Download the installer from the latest
+   [release](https://github.com/jjiayyingtt/twenty/releases/latest):
+   - `twenty_<version>_x64-setup.exe` (recommended), or
+   - `twenty_<version>_x64_en-US.msi` (for managed / IT installs).
 2. Run it and follow the steps. Windows SmartScreen may warn that the app is
    from an unknown publisher, because the installer isn't code-signed: choose
    **More info → Run anyway**.
@@ -125,8 +125,8 @@ pnpm tauri build
 The installers are written to:
 
 ```
-src-tauri/target/release/bundle/nsis/twenty_0.1.0_x64-setup.exe
-src-tauri/target/release/bundle/msi/twenty_0.1.0_x64_en-US.msi
+src-tauri/target/release/bundle/nsis/twenty_<version>_x64-setup.exe
+src-tauri/target/release/bundle/msi/twenty_<version>_x64_en-US.msi
 ```
 
 The first build downloads the NSIS and WiX tools, so it takes a few minutes.
