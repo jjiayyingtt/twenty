@@ -91,41 +91,41 @@
   --label-out: 240ms;
 }
 
-/* Warm cream plastic. Shadows are tinted warm (brownish grey), never black. */
+/* Light grey plastic. Neutral greys throughout, with no warm or cool tint. */
 @media (prefers-color-scheme: light) {
   :root {
-    --housing: #ebe6dc;
-    --key: #f1ede5;
-    --well: #d6cfc2;
-    --channel: #b9b1a2;
-    --flap: #f8f6f1;
+    --housing: #e6e6e6;
+    --key: #eeeeee;
+    --well: #d0d0d0;
+    --channel: #b2b2b2;
+    --flap: #f6f6f6;
     --flap-top: rgba(255, 255, 255, 0.6);
-    --flap-bottom: rgba(110, 88, 60, 0.07);
-    --crease: rgba(110, 88, 60, 0.08);
-    --digit: #2b2c30;
+    --flap-bottom: rgba(88, 88, 88, 0.07);
+    --crease: rgba(88, 88, 88, 0.08);
+    --digit: #2c2c2c;
     /* >= 3.4:1 anywhere on the flap, including its darker bottom and crease. */
-    --digit-dim: #6c6d73;
-    --hinge: #cfc8bb;
-    --icon: #3b3a37; /* graphite line art */
-    --icon-hover: #141312; /* on cream, "brighter" means more contrast */
-    --icon-dim: #a9a296;
-    --item-hover: rgba(90, 70, 45, 0.08);
+    --digit-dim: #6d6d6d;
+    --hinge: #c9c9c9;
+    --icon: #3a3a3a; /* graphite line art */
+    --icon-hover: #131313; /* on light grey, "brighter" means more contrast */
+    --icon-dim: #a3a3a3;
+    --item-hover: rgba(72, 72, 72, 0.08);
     --divider: rgba(255, 255, 255, 0.45);
-    --scrollbar: rgba(90, 70, 45, 0.18);
-    --scrollbar-hover: rgba(90, 70, 45, 0.3);
+    --scrollbar: rgba(72, 72, 72, 0.18);
+    --scrollbar-hover: rgba(72, 72, 72, 0.3);
 
     --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23g)' opacity='0.04'/%3E%3C/svg%3E");
     --sheen-top: rgba(255, 255, 255, 0.35);
-    --sheen-bottom: rgba(110, 88, 60, 0.06);
+    --sheen-bottom: rgba(88, 88, 88, 0.06);
     --dome-top: rgba(255, 255, 255, 0.55);
-    --dome-bottom: rgba(110, 88, 60, 0.06);
+    --dome-bottom: rgba(88, 88, 88, 0.06);
 
     --bevel-hi: rgba(255, 255, 255, 0.8);
-    --bevel-lo: rgba(110, 88, 60, 0.18);
-    --key-base: rgba(110, 88, 60, 0.22);
-    --shadow-drop: rgba(85, 66, 42, 0.22);
-    --shadow-contact: rgba(85, 66, 42, 0.32);
-    --lip: rgba(85, 66, 42, 0.3);
-    --well-shadow: rgba(85, 66, 42, 0.35);
+    --bevel-lo: rgba(88, 88, 88, 0.18);
+    --key-base: rgba(88, 88, 88, 0.22);
+    --shadow-drop: rgba(68, 68, 68, 0.22);
+    --shadow-contact: rgba(68, 68, 68, 0.32);
+    --lip: rgba(68, 68, 68, 0.3);
+    --well-shadow: rgba(68, 68, 68, 0.35);
   }
 }

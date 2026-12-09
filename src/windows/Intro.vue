@@ -352,10 +352,10 @@ onBeforeUnmount(() => {
 
 @media (prefers-color-scheme: light) {
   .stage {
-    background-color: #e4ded2;
+    background-color: #e0e0e0;
     background-image:
       var(--grain),
-      radial-gradient(130% 100% at 50% -10%, #f6f2ea, transparent 65%);
+      radial-gradient(130% 100% at 50% -10%, #f4f4f4, transparent 65%);
   }
 }
 
