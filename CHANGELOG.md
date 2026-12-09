@@ -3,6 +3,11 @@
 What changed in each release of twenty. The release build copies a version's
 section into its GitHub release.
 
+## 0.2.1 (2026-12-09)
+
+- Changed: light mode uses neutral greys instead of a warm cream tone, for the
+  clock, menus, settings and the introduction.
+
 ## 0.2.0 (2026-11-27)
 
 - Fixed: the clock could end up behind another always-on-top window (the
