@@ -3,6 +3,12 @@
 What changed in each release of twenty. The release build copies a version's
 section into its GitHub release.
 
+## 0.2.2 (2026-12-13)
+
+- Fixed: the clear space around the clock, where its shadow is drawn, caught
+  clicks and did nothing with them. Clicks there now reach whatever is behind
+  the clock.
+
 ## 0.2.1 (2026-12-09)
 
 - Changed: light mode uses neutral greys instead of a warm cream tone, for the
