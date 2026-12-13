@@ -116,6 +116,7 @@ pub fn run() {
             windows::widget::move_widget,
             windows::widget::snap_target,
             windows::widget::widget_settled,
+            windows::widget::widget_pass_through,
             windows::widget::reset_widget_position,
             windows::menu::menu_layout,
             windows::menu::open_menu,

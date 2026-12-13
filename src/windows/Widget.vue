@@ -9,6 +9,7 @@
 // so it all scales together. Not px: WebView2 enlarges px by the Windows
 // text-size setting, which would push the housing past the window's edges.
 import { invoke } from "@tauri-apps/api/core";
+import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { clack } from "../audio";
@@ -181,6 +182,47 @@ function hover(inside: boolean) {
   onHover(inside);
 }
 
+// --- Click-through shadow margin ------------------------------------------------
+
+// The window's outer 18 units (of 268) are only shadow: the housing is 24 in
+// and its resize handles reach 6 past it. The pointer there makes the window
+// click-through, so clicks reach whatever is behind it; Rust watches the
+// cursor until it is back on the clock or off the window (widget.rs, which
+// uses the same band).
+const SHADOW_ONLY_UNITS = 18;
+
+/** Clicks in the margin are passing through (until Rust says otherwise). */
+let passingThrough = false;
+
+function onRootMove(e: PointerEvent) {
+  const band = (innerWidth / 268) * SHADOW_ONLY_UNITS;
+  const inMargin =
+    e.clientX < band ||
+    e.clientY < band ||
+    e.clientX >= innerWidth - band ||
+    e.clientY >= innerHeight - band;
+  if (!inMargin) {
+    passingThrough = false;
+    return;
+  }
+  // Not mid-drag or mid-resize (a button down), and once per visit.
+  if (e.buttons !== 0 || passingThrough) return;
+  passingThrough = true;
+  invoke("widget_pass_through");
+}
+
+/** A pointerleave while click-through is the webview losing the pointer, not
+ *  the pointer leaving: Rust says when it really leaves. */
+function onRootLeave() {
+  if (!passingThrough) hover(false);
+}
+
+let unlistenLeft: UnlistenFn | undefined;
+listen("widget://pointer-left", () => {
+  passingThrough = false;
+  hover(false);
+}).then((stop) => (unlistenLeft = stop));
+
 // --- Preset label ----------------------------------------------------------------
 
 /** Shown below the clock for a moment whenever the preset changes. */
@@ -216,6 +258,7 @@ onMounted(() => {
 });
 onBeforeUnmount(() => {
   window.removeEventListener("resize", measure);
+  unlistenLeft?.();
   wiggleAnim?.cancel();
   clearTimeout(labelTimer);
 });
@@ -233,7 +276,8 @@ const labelVisible = computed(
     :style="rootStyle"
     @wheel="drag.onWheel"
     @pointerenter="hover(true)"
-    @pointerleave="hover(false)"
+    @pointerleave="onRootLeave"
+    @pointermove="onRootMove"
   >
     <!-- SPEC-GAP: audio lives in the widget webview; the popup's countdown
          card asks it to clack (audio://clack). -->

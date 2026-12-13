@@ -171,6 +171,21 @@ impl Win {
         })
     }
 
+    /// Lets clicks through the window to whatever is behind it (`true`), or
+    /// catches them again. Click-through is layered + transparent; catching
+    /// needs both off (see popup.rs's overlay_ex_style for why).
+    pub(crate) fn set_click_through(self, on: bool) {
+        let ex = self.ex_style();
+        let want = if on {
+            ex | WS_EX_TRANSPARENT | WS_EX_LAYERED
+        } else {
+            ex & !(WS_EX_TRANSPARENT | WS_EX_LAYERED)
+        };
+        if want != ex {
+            self.set_ex_style(want);
+        }
+    }
+
     fn ex_style(self) -> isize {
         unsafe { GetWindowLongPtrW(self.0, GWL_EXSTYLE) }
     }

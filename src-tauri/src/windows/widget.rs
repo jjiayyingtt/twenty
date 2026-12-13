@@ -659,10 +659,92 @@ struct Glide {
     to: (i32, i32),
 }
 
+// --- Click-through shadow margin ------------------------------------------------
+
+/// The window is 268 units wide. The housing sits 24 units in from every edge
+/// and its resize handles reach 6 units past it, so the outer 18 units are
+/// only shadow. The webview (Widget.vue) uses the same band.
+const WINDOW_UNITS: f64 = 268.0;
+const SHADOW_ONLY_UNITS: f64 = 18.0;
+/// How often the cursor is checked while it is in the shadow margin.
+const MARGIN_POLL: Duration = Duration::from_millis(16);
+/// Sent to the widget when the cursor leaves it from the shadow margin (the
+/// webview gets no pointerleave then, since it's click-through).
+const EVENT_WIDGET_POINTER_LEFT: &str = "widget://pointer-left";
+
+/// Whether the shadow margin is passing clicks through right now.
+static PASSING_THROUGH: AtomicBool = AtomicBool::new(false);
+
+/// The part of the widget window that catches clicks: the housing and its
+/// resize handles. One physical pixel inside the webview's band, so the two
+/// never disagree at the boundary and flip back and forth.
+fn clickable_rect(window: Rect) -> Rect {
+    let inset = (window.w as f64 * SHADOW_ONLY_UNITS / WINDOW_UNITS).round() as i32 + 1;
+    Rect {
+        x: window.x + inset,
+        y: window.y + inset,
+        w: (window.w - 2 * inset).max(0),
+        h: (window.h - 2 * inset).max(0),
+    }
+}
+
+/// The cursor came into the shadow margin (the webview saw it): clicks there
+/// go to whatever is behind the widget. The cursor is checked until it moves
+/// onto the clock or off the window, and the widget catches clicks again.
+/// Nothing is checked while the cursor is anywhere else.
+#[tauri::command]
+pub fn widget_pass_through(app: AppHandle) {
+    let Some(win) = app.get_webview_window(WIDGET).and_then(|w| win32::Win::of(&w)) else {
+        return;
+    };
+    if PASSING_THROUGH.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    win.set_click_through(true);
+    std::thread::spawn(move || {
+        let left = loop {
+            std::thread::sleep(MARGIN_POLL);
+            let (Some(rect), Some((x, y))) = (win.rect(), win32::cursor_pos()) else {
+                break false;
+            };
+            if !win.is_visible() || clickable_rect(rect).contains(x, y) {
+                break false;
+            }
+            if !rect.contains(x, y) {
+                break true;
+            }
+        };
+        win.set_click_through(false);
+        PASSING_THROUGH.store(false, Ordering::SeqCst);
+        if left {
+            let _ = app.emit_to(WIDGET, EVENT_WIDGET_POINTER_LEFT, ());
+        }
+    });
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::windows::fixtures::two_screens;
+
+    // --- Click-through shadow margin -----------------------------------------------
+
+    #[test]
+    fn only_the_housing_and_its_handles_catch_clicks() {
+        // Size M at 100%: 268 x 184, an 18 px shadow-only band, plus 1 px.
+        let window = Rect { x: 100, y: 50, w: 268, h: 184 };
+        let clickable = clickable_rect(window);
+        assert_eq!(clickable, Rect { x: 119, y: 69, w: 230, h: 146 });
+        // The housing's corner and the resize band just outside it catch clicks.
+        assert!(clickable.contains(100 + 24, 50 + 24));
+        assert!(clickable.contains(100 + 20, 50 + 20));
+        // The outer shadow doesn't.
+        assert!(!clickable.contains(100 + 10, 50 + 100));
+        assert!(!clickable.contains(100 + 134, 50 + 184 - 5));
+        // It scales with the window (200%: a 36 px band).
+        let big = clickable_rect(Rect { x: 0, y: 0, w: 536, h: 368 });
+        assert_eq!((big.x, big.y), (37, 37));
+    }
 
     // --- Widget size ------------------------------------------------------------
 
